@@ -72,17 +72,3 @@ Bun.serve({ routes: { "/": index } });
 ```
 
 HTML can import `.tsx`/`.css` directly. Run with `bun --hot ./index.ts`
-
-## Agent skills
-
-### Issue tracker
-
-Issues live in this repo's GitHub Issues (uses the `gh` CLI). See `docs/agents/issue-tracker.md`.
-
-### Triage labels
-
-Default five canonical labels (needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix). See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-Multi-context layout (root `GLOSSARY-MAP.md` pointing to per-context `GLOSSARY.md` files). See `docs/agents/domain.md`.
