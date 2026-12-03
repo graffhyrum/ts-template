@@ -40,5 +40,8 @@
     "mutate4ts": "https://github.com/graffhyrum/ts-quality/releases/download/mutate4ts-v3.0.0/mutate4ts-3.0.0.tgz",
     "@graff/rule-validator": "https://github.com/graffhyrum/ts-quality/releases/download/rule-validator-v1.3.0/graff-rule-validator-1.3.0.tgz",
     "@stepdown/analyzer": "https://github.com/graffhyrum/ts-quality/releases/download/stepdown-rule-v0.5.0/stepdown-analyzer-0.5.0.tgz"
+  },
+  "devEngines": {
+    "bun": "1.4.5"
   }
 }

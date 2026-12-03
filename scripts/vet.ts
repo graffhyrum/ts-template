@@ -20,9 +20,7 @@ const steps: readonly Step[] = [
 await runGate(steps);
 
 async function runGate(gateSteps: readonly Step[]): Promise<void> {
-  for (const step of gateSteps) {
-    await runStep(step);
-  }
+  await Promise.all(gateSteps.map(runStep));
   process.exit(0);
 }
 
