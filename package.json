@@ -20,7 +20,7 @@
     "lint:fix": "bun lint --fix --type-aware",
     "rule-validator": "rule-validator",
     "stepdown": "stepdown-rule \"src/**/*.ts\" \"scripts/**/*.ts\" \"config.ts\"",
-    "crap4ts": "bun scripts/crap-gate.ts",
+    "crap4ts": "bun scripts/capture.ts crap4ts",
     "vet": "bun scripts/vet.ts",
     "version-packages": "changeset version",
     "release": "changeset publish",
