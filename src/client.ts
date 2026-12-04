@@ -1,140 +1,184 @@
-type Tenant = { id: string; name: string };
-type Todo = { id: string; tenantId: string; title: string; done: boolean };
+import { type } from "arktype";
 
-const tenantSelect =
-  typeof document !== "undefined"
-    ? (document.getElementById("tenant") as HTMLSelectElement | null)
-    : null;
-const newTenantInput =
-  typeof document !== "undefined"
-    ? (document.getElementById("new-tenant") as HTMLInputElement | null)
-    : null;
-const addTenantButton =
-  typeof document !== "undefined"
-    ? (document.getElementById("add-tenant") as HTMLButtonElement | null)
-    : null;
-const newTodoInput =
-  typeof document !== "undefined"
-    ? (document.getElementById("new-todo") as HTMLInputElement | null)
-    : null;
-const addTodoButton =
-  typeof document !== "undefined"
-    ? (document.getElementById("add-todo") as HTMLButtonElement | null)
-    : null;
-const todosContainer =
-  typeof document !== "undefined"
-    ? (document.getElementById("todos") as HTMLDivElement | null)
-    : null;
+const tenantSchema = type({ id: "string", name: "string" });
+const tenantsSchema = tenantSchema.array();
+const todoSchema = type({
+  id: "string",
+  tenantId: "string",
+  title: "string",
+  done: "boolean",
+});
+const todosSchema = todoSchema.array();
 
-let currentTenantId: string | undefined;
+type Tenant = typeof tenantSchema.infer;
+type Todo = typeof todoSchema.infer;
 
-function wireEvents(): void {
-  tenantSelect?.addEventListener("change", () => {
-    currentTenantId = tenantSelect.value;
-    void loadTodos();
-  });
-  addTenantButton?.addEventListener("click", () => {
-    void addTenant();
-  });
-  addTodoButton?.addEventListener("click", () => {
-    void addTodo();
-  });
-  todosContainer?.addEventListener("change", (event) => {
-    const target = event.target as HTMLInputElement | null;
-    if (target?.dataset.id !== undefined) {
-      void toggleTodo(target.dataset.id);
-    }
-  });
-  todosContainer?.addEventListener("click", (event) => {
-    const target = event.target as HTMLElement | null;
-    const id = target?.dataset.delete;
-    if (id !== undefined) void deleteTodo(id);
-  });
+export type Transport = (
+  input: string,
+  init?: RequestInit,
+) => Promise<Response>;
+
+export type ClientView = {
+  readonly setTenantOptionsHtml: (html: string) => void;
+  readonly setSelectedTenant: (tenantId: string) => void;
+  readonly setTodosHtml: (html: string) => void;
+  readonly clearNewTenantInput: () => void;
+  readonly clearNewTodoInput: () => void;
+};
+
+export type TodoClient = {
+  readonly loadTenants: () => Promise<void>;
+  readonly selectTenant: (tenantId: string) => Promise<void>;
+  readonly addTenant: (name: string) => Promise<void>;
+  readonly addTodo: (title: string) => Promise<void>;
+  readonly toggleTodo: (id: string) => Promise<void>;
+  readonly deleteTodo: (id: string) => Promise<void>;
+};
+
+type ClientState = {
+  currentTenantId: string | undefined;
+};
+
+export function createTodoClient(
+  transport: Transport,
+  view: ClientView,
+): TodoClient {
+  const state: ClientState = { currentTenantId: undefined };
+
+  return {
+    loadTenants: () => loadTenants(state, transport, view),
+    selectTenant: (tenantId) => selectTenant(state, transport, view, tenantId),
+    addTenant: (name) => addTenant(state, transport, view, name),
+    addTodo: (title) => addTodo(state, transport, view, title),
+    toggleTodo: (id) => toggleTodo(state, transport, view, id),
+    deleteTodo: (id) => deleteTodo(state, transport, view, id),
+  };
 }
 
-async function addTenant(): Promise<void> {
-  const name = newTenantInput?.value ?? "";
-  const response = await fetch("/api/tenants", {
+async function addTenant(
+  state: ClientState,
+  transport: Transport,
+  view: ClientView,
+  name: string,
+): Promise<void> {
+  const response = await transport("/api/tenants", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ name }),
   });
   if (!response.ok) return;
-  const tenant = (await response.json()) as { id: string };
-  if (newTenantInput !== null) newTenantInput.value = "";
-  currentTenantId = tenant.id;
-  await loadTenants();
-  if (tenantSelect !== null && currentTenantId !== undefined) {
-    tenantSelect.value = currentTenantId;
+  const tenant = await decodeJson(response, tenantSchema);
+  if (tenant === undefined) return;
+  view.clearNewTenantInput();
+  state.currentTenantId = tenant.id;
+  await loadTenants(state, transport, view);
+}
+
+async function loadTenants(
+  state: ClientState,
+  transport: Transport,
+  view: ClientView,
+): Promise<void> {
+  const response = await transport("/api/tenants");
+  if (!response.ok) return;
+  const tenants = await decodeJson(response, tenantsSchema);
+  if (tenants === undefined) return;
+  view.setTenantOptionsHtml(renderTenantOptions(tenants));
+  if (state.currentTenantId === undefined && tenants.length > 0) {
+    state.currentTenantId = tenants[0]?.id;
+  }
+  if (state.currentTenantId !== undefined) {
+    view.setSelectedTenant(state.currentTenantId);
+    await loadTodos(state.currentTenantId, transport, view);
   }
 }
 
-async function addTodo(): Promise<void> {
-  const title = newTodoInput?.value ?? "";
-  if (currentTenantId === undefined) return;
-  const response = await fetch("/api/todos", {
+async function selectTenant(
+  state: ClientState,
+  transport: Transport,
+  view: ClientView,
+  tenantId: string,
+): Promise<void> {
+  state.currentTenantId = tenantId;
+  await loadTodos(tenantId, transport, view);
+}
+
+async function addTodo(
+  state: ClientState,
+  transport: Transport,
+  view: ClientView,
+  title: string,
+): Promise<void> {
+  if (state.currentTenantId === undefined) return;
+  const response = await transport("/api/todos", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ tenantId: currentTenantId, title }),
+    body: JSON.stringify({ tenantId: state.currentTenantId, title }),
   });
   if (!response.ok) return;
-  if (newTodoInput !== null) newTodoInput.value = "";
-  await loadTodos();
+  view.clearNewTodoInput();
+  await loadTodos(state.currentTenantId, transport, view);
 }
 
-async function toggleTodo(id: string): Promise<void> {
-  if (currentTenantId === undefined) return;
-  await fetch(
-    `/api/todos/${encodeURIComponent(id)}?tenantId=${encodeURIComponent(currentTenantId)}`,
+async function toggleTodo(
+  state: ClientState,
+  transport: Transport,
+  view: ClientView,
+  id: string,
+): Promise<void> {
+  if (state.currentTenantId === undefined) return;
+  const response = await transport(
+    `/api/todos/${encodeURIComponent(id)}?tenantId=${encodeURIComponent(state.currentTenantId)}`,
     { method: "PATCH" },
   );
-  await loadTodos();
-}
-
-async function deleteTodo(id: string): Promise<void> {
-  if (currentTenantId === undefined) return;
-  await fetch(
-    `/api/todos/${encodeURIComponent(id)}?tenantId=${encodeURIComponent(currentTenantId)}`,
-    {
-      method: "DELETE",
-    },
-  );
-  await loadTodos();
-}
-
-async function loadTenants(): Promise<void> {
-  const response = await fetch("/api/tenants");
   if (!response.ok) return;
-  const parsed: unknown = await response.json();
-  if (!Array.isArray(parsed)) return;
-  const tenants = parsed as Tenant[];
-  if (tenantSelect !== null) {
-    tenantSelect.innerHTML = renderTenantOptions(tenants);
-  }
-  if (tenants.length > 0 && currentTenantId === undefined) {
-    currentTenantId = tenants[0]?.id;
-    if (tenantSelect !== null && currentTenantId !== undefined) {
-      tenantSelect.value = currentTenantId;
-    }
-  }
-  await loadTodos();
+  await loadTodos(state.currentTenantId, transport, view);
 }
 
-async function loadTodos(): Promise<void> {
-  if (currentTenantId === undefined) return;
-  const response = await fetch(
-    `/api/todos?tenantId=${encodeURIComponent(currentTenantId)}`,
+async function deleteTodo(
+  state: ClientState,
+  transport: Transport,
+  view: ClientView,
+  id: string,
+): Promise<void> {
+  if (state.currentTenantId === undefined) return;
+  const response = await transport(
+    `/api/todos/${encodeURIComponent(id)}?tenantId=${encodeURIComponent(state.currentTenantId)}`,
+    { method: "DELETE" },
   );
   if (!response.ok) return;
-  const parsed: unknown = await response.json();
-  if (!Array.isArray(parsed)) return;
-  const todos = parsed as Todo[];
-  if (todosContainer !== null) {
-    todosContainer.innerHTML = renderTodos(todos);
+  await loadTodos(state.currentTenantId, transport, view);
+}
+
+async function loadTodos(
+  tenantId: string,
+  transport: Transport,
+  view: ClientView,
+): Promise<void> {
+  const response = await transport(
+    `/api/todos?tenantId=${encodeURIComponent(tenantId)}`,
+  );
+  if (!response.ok) return;
+  const todos = await decodeJson(response, todosSchema);
+  if (todos === undefined) return;
+  view.setTodosHtml(renderTodos(todos));
+}
+
+async function decodeJson<T>(
+  response: Response,
+  schema: (data: unknown) => T | type.errors,
+): Promise<T | undefined> {
+  try {
+    const parsed: unknown = await response.json();
+    const result = schema(parsed);
+    if (result instanceof type.errors) return undefined;
+    return result;
+  } catch {
+    return undefined;
   }
 }
 
-export function renderTenantOptions(tenants: readonly Tenant[]): string {
+function renderTenantOptions(tenants: readonly Tenant[]): string {
   return tenants
     .map(
       (tenant) =>
@@ -143,7 +187,7 @@ export function renderTenantOptions(tenants: readonly Tenant[]): string {
     .join("");
 }
 
-export function renderTodos(todos: readonly Todo[]): string {
+function renderTodos(todos: readonly Todo[]): string {
   return todos
     .map(
       (todo) =>
@@ -158,9 +202,4 @@ function escapeHtml(value: string): string {
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
-}
-
-if (typeof document !== "undefined") {
-  wireEvents();
-  void loadTenants();
 }
