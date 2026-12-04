@@ -1,11 +1,16 @@
-import type { TenantId, TodoId } from "./validation.ts";
+import { type } from "arktype";
 
-type Tenant = {
+const NonEmptyTrimmedString = type("string.trim").to("string > 0");
+
+export type TenantId = string & { readonly __brand: "TenantId" };
+export type TodoId = string & { readonly __brand: "TodoId" };
+
+export type Tenant = {
   readonly id: TenantId;
   readonly name: string;
 };
 
-type Todo = {
+export type Todo = {
   readonly id: TodoId;
   readonly tenantId: TenantId;
   readonly title: string;
@@ -13,16 +18,39 @@ type Todo = {
   readonly createdAt: number;
 };
 
+export type CreateTenantResult =
+  | { readonly ok: true; readonly tenant: Tenant }
+  | { readonly ok: false; readonly reason: "invalid_input" };
+
+export type CreateTodoResult =
+  | { readonly ok: true; readonly todo: Todo }
+  | {
+      readonly ok: false;
+      readonly reason: "invalid_input" | "tenant_not_found";
+    };
+
+export type ListTodosResult =
+  | { readonly ok: true; readonly todos: readonly Todo[] }
+  | {
+      readonly ok: false;
+      readonly reason: "invalid_input" | "tenant_not_found";
+    };
+
+export type ToggleTodoResult =
+  | { readonly ok: true; readonly todo: Todo }
+  | { readonly ok: false; readonly reason: "invalid_input" | "todo_not_found" };
+
+export type DeleteTodoResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: "invalid_input" | "todo_not_found" };
+
 export type Store = {
-  readonly createTenant: (name: string) => Tenant | undefined;
+  readonly createTenant: (name: unknown) => CreateTenantResult;
   readonly listTenants: () => readonly Tenant[];
-  readonly getTenant: (id: TenantId) => Tenant | undefined;
-  readonly createTodo: (tenantId: TenantId, title: string) => Todo | undefined;
-  readonly listTodos: (tenantId: TenantId) => readonly Todo[];
-  readonly getTodo: (id: TodoId) => Todo | undefined;
-  readonly toggleTodo: (id: TodoId, tenantId: TenantId) => Todo | undefined;
-  readonly deleteTodo: (id: TodoId, tenantId: TenantId) => boolean;
-  readonly todoBelongsToTenant: (todoId: TodoId, tenantId: TenantId) => boolean;
+  readonly createTodo: (tenantId: unknown, title: unknown) => CreateTodoResult;
+  readonly listTodos: (tenantId: unknown) => ListTodosResult;
+  readonly toggleTodo: (id: unknown, tenantId: unknown) => ToggleTodoResult;
+  readonly deleteTodo: (id: unknown, tenantId: unknown) => DeleteTodoResult;
 };
 
 export function createStore(): Store {
@@ -33,106 +61,142 @@ export function createStore(): Store {
   return {
     createTenant: (name) => createTenantRecord(name, tenants),
     listTenants: () => [...tenants.values()],
-    getTenant: (id) => tenants.get(id),
     createTodo: (tenantId, title) =>
       createTodoRecord(tenantId, title, tenants, todos, tenantTodos),
-    listTodos: (tenantId) => listTodosForTenant(tenantId, todos, tenantTodos),
-    getTodo: (id) => todos.get(id),
+    listTodos: (tenantId) =>
+      listTodosForTenant(tenantId, tenants, todos, tenantTodos),
     toggleTodo: (id, tenantId) => toggleTodoRecord(id, tenantId, todos),
     deleteTodo: (id, tenantId) =>
       deleteTodoRecord(id, tenantId, todos, tenantTodos),
-    todoBelongsToTenant: (todoId, tenantId) =>
-      isOwnedBy(todoId, tenantId, todos),
   };
 }
 
 function createTenantRecord(
-  name: string,
+  rawName: unknown,
   tenants: Map<TenantId, Tenant>,
-): Tenant | undefined {
-  const trimmed = name.trim();
-  if (trimmed.length === 0) return undefined;
-  const tenant: Tenant = { id: newTenantId(), name: trimmed };
+): CreateTenantResult {
+  const name = parseTrimmedString(rawName);
+  if (name === undefined) return { ok: false, reason: "invalid_input" };
+  const tenant: Tenant = { id: newTenantId(), name };
   tenants.set(tenant.id, tenant);
-  return tenant;
+  return { ok: true, tenant };
 }
 
 function createTodoRecord(
-  tenantId: TenantId,
-  title: string,
+  rawTenantId: unknown,
+  rawTitle: unknown,
   tenants: Map<TenantId, Tenant>,
   todos: Map<TodoId, Todo>,
   tenantTodos: Map<TenantId, Set<TodoId>>,
-): Todo | undefined {
-  if (!tenants.has(tenantId)) return undefined;
-  const trimmed = title.trim();
-  if (trimmed.length === 0) return undefined;
+): CreateTodoResult {
+  const tenantId = parseTenantId(rawTenantId);
+  const title = parseTrimmedString(rawTitle);
+  if (tenantId === undefined || title === undefined) {
+    return { ok: false, reason: "invalid_input" };
+  }
+  if (!tenants.has(tenantId)) return { ok: false, reason: "tenant_not_found" };
   const todo: Todo = {
     id: newTodoId(),
     tenantId,
-    title: trimmed,
+    title,
     done: false,
     createdAt: Date.now(),
   };
   todos.set(todo.id, todo);
+  indexTenantTodo(tenantTodos, tenantId, todo.id);
+  return { ok: true, todo };
+}
+
+function indexTenantTodo(
+  tenantTodos: Map<TenantId, Set<TodoId>>,
+  tenantId: TenantId,
+  todoId: TodoId,
+): void {
   let ids = tenantTodos.get(tenantId);
-  if (ids === undefined) {
-    ids = new Set<TodoId>();
-    tenantTodos.set(tenantId, ids);
-  }
-  ids.add(todo.id);
-  return todo;
+  if (ids) ids.add(todoId);
+  else tenantTodos.set(tenantId, new Set([todoId]));
 }
 
 function listTodosForTenant(
-  tenantId: TenantId,
+  rawTenantId: unknown,
+  tenants: Map<TenantId, Tenant>,
   todos: Map<TodoId, Todo>,
   tenantTodos: Map<TenantId, Set<TodoId>>,
-): readonly Todo[] {
+): ListTodosResult {
+  const tenantId = parseTenantId(rawTenantId);
+  if (tenantId === undefined) return { ok: false, reason: "invalid_input" };
+  if (!tenants.has(tenantId)) return { ok: false, reason: "tenant_not_found" };
   const ids = tenantTodos.get(tenantId);
-  if (ids === undefined) return [];
+  return { ok: true, todos: ids ? collectTodos(ids, todos) : [] };
+}
+
+function collectTodos(
+  ids: Set<TodoId>,
+  todos: Map<TodoId, Todo>,
+): readonly Todo[] {
   const result: Todo[] = [];
   for (const id of ids) {
     const todo = todos.get(id);
-    if (todo !== undefined) result.push(todo);
+    if (todo) result.push(todo);
   }
   return result;
 }
 
 function toggleTodoRecord(
-  id: TodoId,
-  tenantId: TenantId,
+  rawId: unknown,
+  rawTenantId: unknown,
   todos: Map<TodoId, Todo>,
-): Todo | undefined {
+): ToggleTodoResult {
+  const id = parseTodoId(rawId);
+  const tenantId = parseTenantId(rawTenantId);
+  if (id === undefined || tenantId === undefined) {
+    return { ok: false, reason: "invalid_input" };
+  }
   const existing = todos.get(id);
-  if (existing === undefined || existing.tenantId !== tenantId)
-    return undefined;
+  if (existing?.tenantId !== tenantId) {
+    return { ok: false, reason: "todo_not_found" };
+  }
   const updated: Todo = { ...existing, done: !existing.done };
   todos.set(id, updated);
-  return updated;
+  return { ok: true, todo: updated };
 }
 
 function deleteTodoRecord(
-  id: TodoId,
-  tenantId: TenantId,
+  rawId: unknown,
+  rawTenantId: unknown,
   todos: Map<TodoId, Todo>,
   tenantTodos: Map<TenantId, Set<TodoId>>,
-): boolean {
+): DeleteTodoResult {
+  const id = parseTodoId(rawId);
+  const tenantId = parseTenantId(rawTenantId);
+  if (id === undefined || tenantId === undefined) {
+    return { ok: false, reason: "invalid_input" };
+  }
   const existing = todos.get(id);
-  if (existing === undefined || existing.tenantId !== tenantId) return false;
+  if (existing?.tenantId !== tenantId) {
+    return { ok: false, reason: "todo_not_found" };
+  }
   todos.delete(id);
   tenantTodos.get(tenantId)?.delete(id);
-  return true;
+  return { ok: true };
 }
 
-function isOwnedBy(
-  todoId: TodoId,
-  tenantId: TenantId,
-  todos: Map<TodoId, Todo>,
-): boolean {
-  const todo = todos.get(todoId);
-  if (todo === undefined) return false;
-  return todo.tenantId === tenantId;
+function parseTenantId(value: unknown): TenantId | undefined {
+  const parsed = parseTrimmedString(value);
+  if (parsed === undefined) return undefined;
+  return parsed as TenantId;
+}
+
+function parseTodoId(value: unknown): TodoId | undefined {
+  const parsed = parseTrimmedString(value);
+  if (parsed === undefined) return undefined;
+  return parsed as TodoId;
+}
+
+function parseTrimmedString(value: unknown): string | undefined {
+  const result = NonEmptyTrimmedString(value);
+  if (result instanceof type.errors) return undefined;
+  return result;
 }
 
 function newTenantId(): TenantId {

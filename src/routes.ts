@@ -1,16 +1,6 @@
 import type { Store } from "./store.ts";
-import type { TodoId } from "./validation.ts";
-import {
-  parseTenantId,
-  parseTenantName,
-  parseTodoId,
-  parseTodoTitle,
-} from "./validation.ts";
 
-export type RouteResult = {
-  readonly status: number;
-  readonly body: unknown;
-};
+type FailureReason = "invalid_input" | "tenant_not_found" | "todo_not_found";
 
 export function createApiHandler(
   store: Store,
@@ -40,7 +30,7 @@ async function handleRequest(
   }
   const todoMatch = path.match(/^\/api\/todos\/([^/]+)$/);
   if (todoMatch !== null) {
-    const id = parseTodoId(todoMatch[1]) as TodoId;
+    const id = todoMatch[1];
     if (method === "PATCH") return handleToggleTodo(store, id, url);
     if (method === "DELETE") return handleDeleteTodo(store, id, url);
   }
@@ -52,23 +42,15 @@ async function handleCreateTenant(
   request: Request,
 ): Promise<Response> {
   const body = await readJson(request);
-  const name = parseTenantName(body?.name);
-  if (name === undefined)
-    return jsonResponse(400, { error: "invalid tenant name" });
-  const tenant = store.createTenant(name);
-  if (tenant === undefined)
-    return jsonResponse(400, { error: "could not create tenant" });
-  return jsonResponse(201, tenant);
+  const result = store.createTenant(body?.name);
+  if (!result.ok) return failureResponse(result.reason);
+  return jsonResponse(201, result.tenant);
 }
 
-async function handleListTodos(store: Store, url: URL): Promise<Response> {
-  const tenantId = parseTenantId(url.searchParams.get("tenantId"));
-  if (tenantId === undefined)
-    return jsonResponse(400, { error: "invalid tenant id" });
-  if (store.getTenant(tenantId) === undefined) {
-    return jsonResponse(404, { error: "tenant not found" });
-  }
-  return jsonResponse(200, store.listTodos(tenantId));
+function handleListTodos(store: Store, url: URL): Response {
+  const result = store.listTodos(url.searchParams.get("tenantId"));
+  if (!result.ok) return failureResponse(result.reason);
+  return jsonResponse(200, result.todos);
 }
 
 async function handleCreateTodo(
@@ -76,49 +58,28 @@ async function handleCreateTodo(
   request: Request,
 ): Promise<Response> {
   const body = await readJson(request);
-  const tenantId = parseTenantId(body?.tenantId);
-  const title = parseTodoTitle(body?.title);
-  if (tenantId === undefined || title === undefined) {
-    return jsonResponse(400, { error: "invalid todo payload" });
-  }
-  if (store.getTenant(tenantId) === undefined) {
-    return jsonResponse(404, { error: "tenant not found" });
-  }
-  const todo = store.createTodo(tenantId, title);
-  if (todo === undefined)
-    return jsonResponse(400, { error: "could not create todo" });
-  return jsonResponse(201, todo);
+  const result = store.createTodo(body?.tenantId, body?.title);
+  if (!result.ok) return failureResponse(result.reason);
+  return jsonResponse(201, result.todo);
 }
 
-async function handleToggleTodo(
+function handleToggleTodo(
   store: Store,
-  id: TodoId,
+  id: string | undefined,
   url: URL,
-): Promise<Response> {
-  const tenantId = parseTenantId(url.searchParams.get("tenantId"));
-  if (tenantId === undefined)
-    return jsonResponse(400, { error: "invalid tenant id" });
-  if (!store.todoBelongsToTenant(id, tenantId)) {
-    return jsonResponse(404, { error: "todo not found" });
-  }
-  const todo = store.toggleTodo(id, tenantId);
-  if (todo === undefined) return jsonResponse(404, { error: "todo not found" });
-  return jsonResponse(200, todo);
+): Response {
+  const result = store.toggleTodo(id, url.searchParams.get("tenantId"));
+  if (!result.ok) return failureResponse(result.reason);
+  return jsonResponse(200, result.todo);
 }
 
-async function handleDeleteTodo(
+function handleDeleteTodo(
   store: Store,
-  id: TodoId,
+  id: string | undefined,
   url: URL,
-): Promise<Response> {
-  const tenantId = parseTenantId(url.searchParams.get("tenantId"));
-  if (tenantId === undefined)
-    return jsonResponse(400, { error: "invalid tenant id" });
-  if (!store.todoBelongsToTenant(id, tenantId)) {
-    return jsonResponse(404, { error: "todo not found" });
-  }
-  const deleted = store.deleteTodo(id, tenantId);
-  if (!deleted) return jsonResponse(404, { error: "todo not found" });
+): Response {
+  const result = store.deleteTodo(id, url.searchParams.get("tenantId"));
+  if (!result.ok) return failureResponse(result.reason);
   return new Response(null, { status: 204 });
 }
 
@@ -132,6 +93,16 @@ async function readJson(
   } catch {
     return undefined;
   }
+}
+
+function failureResponse(reason: FailureReason): Response {
+  if (reason === "invalid_input") {
+    return jsonResponse(400, { error: "invalid input" });
+  }
+  if (reason === "tenant_not_found") {
+    return jsonResponse(404, { error: "tenant not found" });
+  }
+  return jsonResponse(404, { error: "todo not found" });
 }
 
 function jsonResponse(status: number, body: unknown): Response {
