@@ -61,126 +61,81 @@ export function createStore(): Store {
   const tenantTodos = new Map<TenantId, Set<TodoId>>();
 
   return {
-    createTenant: (name) => createTenantRecord(name, tenants),
+    createTenant: (rawName) => {
+      const name = parseTrimmedString(rawName);
+      if (name === undefined) return { ok: false, reason: "invalid_input" };
+      const tenant: Tenant = { id: newTenantId(), name };
+      tenants.set(tenant.id, tenant);
+      return { ok: true, tenant };
+    },
     listTenants: () => [...tenants.values()],
-    createTodo: (tenantId, title) =>
-      createTodoRecord(tenantId, title, tenants, todos, tenantTodos),
-    listTodos: (tenantId) =>
-      listTodosForTenant(tenantId, tenants, todos, tenantTodos),
-    toggleTodo: (id, tenantId) => toggleTodoRecord(id, tenantId, todos),
-    deleteTodo: (id, tenantId) =>
-      deleteTodoRecord(id, tenantId, todos, tenantTodos),
+    createTodo: (rawTenantId, rawTitle) => {
+      const tenantId = parseTenantId(rawTenantId);
+      const title = parseTrimmedString(rawTitle);
+      if (tenantId === undefined || title === undefined) {
+        return { ok: false, reason: "invalid_input" };
+      }
+      if (!tenants.has(tenantId)) {
+        return { ok: false, reason: "tenant_not_found" };
+      }
+      const todo: Todo = {
+        id: newTodoId(),
+        tenantId,
+        title,
+        done: false,
+        createdAt: Date.now(),
+      };
+      todos.set(todo.id, todo);
+      const ids = tenantTodos.get(tenantId);
+      if (ids) ids.add(todo.id);
+      else tenantTodos.set(tenantId, new Set([todo.id]));
+      return { ok: true, todo };
+    },
+    listTodos: (rawTenantId) => {
+      const tenantId = parseTenantId(rawTenantId);
+      if (tenantId === undefined) return { ok: false, reason: "invalid_input" };
+      if (!tenants.has(tenantId)) {
+        return { ok: false, reason: "tenant_not_found" };
+      }
+      const listedTodos: Todo[] = [];
+      const ids = tenantTodos.get(tenantId);
+      if (ids) {
+        for (const id of ids) {
+          const todo = todos.get(id);
+          if (todo) listedTodos.push(todo);
+        }
+      }
+      return { ok: true, todos: listedTodos };
+    },
+    toggleTodo: (rawId, rawTenantId) => {
+      const id = parseTodoId(rawId);
+      const tenantId = parseTenantId(rawTenantId);
+      if (id === undefined || tenantId === undefined) {
+        return { ok: false, reason: "invalid_input" };
+      }
+      const existing = todos.get(id);
+      if (existing?.tenantId !== tenantId) {
+        return { ok: false, reason: "todo_not_found" };
+      }
+      const updated: Todo = { ...existing, done: !existing.done };
+      todos.set(id, updated);
+      return { ok: true, todo: updated };
+    },
+    deleteTodo: (rawId, rawTenantId) => {
+      const id = parseTodoId(rawId);
+      const tenantId = parseTenantId(rawTenantId);
+      if (id === undefined || tenantId === undefined) {
+        return { ok: false, reason: "invalid_input" };
+      }
+      const existing = todos.get(id);
+      if (existing?.tenantId !== tenantId) {
+        return { ok: false, reason: "todo_not_found" };
+      }
+      todos.delete(id);
+      tenantTodos.get(tenantId)?.delete(id);
+      return { ok: true };
+    },
   };
-}
-
-function createTenantRecord(
-  rawName: unknown,
-  tenants: Map<TenantId, Tenant>,
-): CreateTenantResult {
-  const name = parseTrimmedString(rawName);
-  if (name === undefined) return { ok: false, reason: "invalid_input" };
-  const tenant: Tenant = { id: newTenantId(), name };
-  tenants.set(tenant.id, tenant);
-  return { ok: true, tenant };
-}
-
-function createTodoRecord(
-  rawTenantId: unknown,
-  rawTitle: unknown,
-  tenants: Map<TenantId, Tenant>,
-  todos: Map<TodoId, Todo>,
-  tenantTodos: Map<TenantId, Set<TodoId>>,
-): CreateTodoResult {
-  const tenantId = parseTenantId(rawTenantId);
-  const title = parseTrimmedString(rawTitle);
-  if (tenantId === undefined || title === undefined) {
-    return { ok: false, reason: "invalid_input" };
-  }
-  if (!tenants.has(tenantId)) return { ok: false, reason: "tenant_not_found" };
-  const todo: Todo = {
-    id: newTodoId(),
-    tenantId,
-    title,
-    done: false,
-    createdAt: Date.now(),
-  };
-  todos.set(todo.id, todo);
-  indexTenantTodo(tenantTodos, tenantId, todo.id);
-  return { ok: true, todo };
-}
-
-function indexTenantTodo(
-  tenantTodos: Map<TenantId, Set<TodoId>>,
-  tenantId: TenantId,
-  todoId: TodoId,
-): void {
-  let ids = tenantTodos.get(tenantId);
-  if (ids) ids.add(todoId);
-  else tenantTodos.set(tenantId, new Set([todoId]));
-}
-
-function listTodosForTenant(
-  rawTenantId: unknown,
-  tenants: Map<TenantId, Tenant>,
-  todos: Map<TodoId, Todo>,
-  tenantTodos: Map<TenantId, Set<TodoId>>,
-): ListTodosResult {
-  const tenantId = parseTenantId(rawTenantId);
-  if (tenantId === undefined) return { ok: false, reason: "invalid_input" };
-  if (!tenants.has(tenantId)) return { ok: false, reason: "tenant_not_found" };
-  const ids = tenantTodos.get(tenantId);
-  return { ok: true, todos: ids ? collectTodos(ids, todos) : [] };
-}
-
-function collectTodos(
-  ids: Set<TodoId>,
-  todos: Map<TodoId, Todo>,
-): readonly Todo[] {
-  const result: Todo[] = [];
-  for (const id of ids) {
-    const todo = todos.get(id);
-    if (todo) result.push(todo);
-  }
-  return result;
-}
-
-function toggleTodoRecord(
-  rawId: unknown,
-  rawTenantId: unknown,
-  todos: Map<TodoId, Todo>,
-): ToggleTodoResult {
-  const id = parseTodoId(rawId);
-  const tenantId = parseTenantId(rawTenantId);
-  if (id === undefined || tenantId === undefined) {
-    return { ok: false, reason: "invalid_input" };
-  }
-  const existing = todos.get(id);
-  if (existing?.tenantId !== tenantId) {
-    return { ok: false, reason: "todo_not_found" };
-  }
-  const updated: Todo = { ...existing, done: !existing.done };
-  todos.set(id, updated);
-  return { ok: true, todo: updated };
-}
-
-function deleteTodoRecord(
-  rawId: unknown,
-  rawTenantId: unknown,
-  todos: Map<TodoId, Todo>,
-  tenantTodos: Map<TenantId, Set<TodoId>>,
-): DeleteTodoResult {
-  const id = parseTodoId(rawId);
-  const tenantId = parseTenantId(rawTenantId);
-  if (id === undefined || tenantId === undefined) {
-    return { ok: false, reason: "invalid_input" };
-  }
-  const existing = todos.get(id);
-  if (existing?.tenantId !== tenantId) {
-    return { ok: false, reason: "todo_not_found" };
-  }
-  todos.delete(id);
-  tenantTodos.get(tenantId)?.delete(id);
-  return { ok: true };
 }
 
 function parseTenantId(value: unknown): TenantId | undefined {
