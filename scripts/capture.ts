@@ -1,7 +1,7 @@
 export const LCOV_PATH = "coverage/lcov.info";
 
 const SOURCE_GLOB = "src/**/*.ts";
-const EXTRA_GATED_FILES: readonly string[] = ["config.ts"];
+const EXTRA_GATED_FILES: ReadonlySet<string> = new Set(["config.ts"]);
 const EXCLUDE_PATTERNS: readonly string[] = [
   "**/*.test.ts",
   "src/client-browser.ts",
@@ -108,16 +108,18 @@ export async function listEligibleSources(): Promise<readonly string[]> {
     if (!isGatedFile(path)) continue;
     found.push(path);
   }
-  for (const extra of EXTRA_GATED_FILES) {
-    if (await Bun.file(extra).exists()) found.push(extra);
-  }
+  await Promise.all(
+    [...EXTRA_GATED_FILES].map(async (extra) => {
+      if (await Bun.file(extra).exists()) found.push(extra);
+    }),
+  );
   return found;
 }
 
 export function isGatedFile(file: string): boolean {
   const path = normalizePath(file);
   if (excludeMatchers.some((matcher) => matcher.match(path))) return false;
-  if (EXTRA_GATED_FILES.includes(path)) return true;
+  if (EXTRA_GATED_FILES.has(path)) return true;
   return sourceMatcher.match(path);
 }
 

@@ -1,9 +1,11 @@
 import { type } from "arktype";
 
 const NonEmptyTrimmedString = type("string.trim").to("string > 0");
+const TenantId = type("string.trim").to("string > 0").brand("TenantId");
+const TodoId = type("string.trim").to("string > 0").brand("TodoId");
 
-export type TenantId = string & { readonly __brand: "TenantId" };
-export type TodoId = string & { readonly __brand: "TodoId" };
+export type TenantId = typeof TenantId.infer;
+export type TodoId = typeof TodoId.infer;
 
 export type Tenant = {
   readonly id: TenantId;
@@ -182,15 +184,15 @@ function deleteTodoRecord(
 }
 
 function parseTenantId(value: unknown): TenantId | undefined {
-  const parsed = parseTrimmedString(value);
-  if (parsed === undefined) return undefined;
-  return parsed as TenantId;
+  const result = TenantId(value);
+  if (result instanceof type.errors) return undefined;
+  return result;
 }
 
 function parseTodoId(value: unknown): TodoId | undefined {
-  const parsed = parseTrimmedString(value);
-  if (parsed === undefined) return undefined;
-  return parsed as TodoId;
+  const result = TodoId(value);
+  if (result instanceof type.errors) return undefined;
+  return result;
 }
 
 function parseTrimmedString(value: unknown): string | undefined {

@@ -125,6 +125,19 @@ test("lists todos only for the given tenant", () => {
   }
 });
 
+test("lists every todo created for the same tenant", () => {
+  const store = createStore();
+  const tenant = mustCreateTenant(store, "Acme");
+  mustCreateTodo(store, tenant.id, "First");
+  mustCreateTodo(store, tenant.id, "Second");
+  const result = store.listTodos(tenant.id);
+  expect(result.ok).toBe(true);
+  if (result.ok) {
+    expect(result.todos).toHaveLength(2);
+    expect(result.todos.map((todo) => todo.title)).toEqual(["First", "Second"]);
+  }
+});
+
 test("rejects listTodos for invalid or unknown tenant", () => {
   const store = createStore();
   expect(store.listTodos("")).toEqual({ ok: false, reason: "invalid_input" });
