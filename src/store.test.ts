@@ -1,114 +1,98 @@
+import { Effect } from "effect";
 import { expect, test } from "bun:test";
-import { createStore, type Store, type Tenant, type Todo } from "./store.ts";
+import {
+  createStore,
+  type Store,
+  type StoreError,
+  type Tenant,
+  type Todo,
+} from "./store.ts";
 
 function mustCreateTenant(store: Store, name: string): Tenant {
-  const result = store.createTenant(name);
-  if (!result.ok) throw new Error(`expected tenant creation to succeed`);
-  return result.tenant;
+  return Effect.runSync(store.createTenant(name));
 }
 
 function mustCreateTodo(store: Store, tenantId: unknown, title: string): Todo {
-  const result = store.createTodo(tenantId, title);
-  if (!result.ok) throw new Error(`expected todo creation to succeed`);
-  return result.todo;
+  return Effect.runSync(store.createTodo(tenantId, title));
+}
+
+function storeFailure<A>(effect: Effect.Effect<A, StoreError>): StoreError {
+  return Effect.runSync(Effect.flip(effect));
 }
 
 test("creates a tenant with a trimmed name and branded id", () => {
   const store = createStore();
-  const result = store.createTenant("  Acme  ");
-  expect(result.ok).toBe(true);
-  if (result.ok) {
-    expect(result.tenant.name).toBe("Acme");
-    expect(result.tenant.id.startsWith("tenant-")).toBe(true);
-  }
+  const tenant = Effect.runSync(store.createTenant("  Acme  "));
+  expect(tenant.name).toBe("Acme");
+  expect(tenant.id.startsWith("tenant-")).toBe(true);
+});
+
+test("store effects defer mutations until execution", () => {
+  const store = createStore();
+  const createTenant = store.createTenant("Acme");
+
+  expect(Effect.runSync(store.listTenants())).toEqual([]);
+  const tenant = Effect.runSync(createTenant);
+  expect(Effect.runSync(store.listTenants())).toEqual([tenant]);
 });
 
 test("rejects empty, whitespace, and non-string tenant names", () => {
   const store = createStore();
-  expect(store.createTenant("")).toEqual({
-    ok: false,
-    reason: "invalid_input",
-  });
-  expect(store.createTenant("   ")).toEqual({
-    ok: false,
-    reason: "invalid_input",
-  });
-  expect(store.createTenant(42)).toEqual({
-    ok: false,
-    reason: "invalid_input",
-  });
-  expect(store.createTenant(null)).toEqual({
-    ok: false,
-    reason: "invalid_input",
-  });
-  expect(store.createTenant(undefined)).toEqual({
-    ok: false,
-    reason: "invalid_input",
-  });
+  const invalidInput = { _tag: "InvalidInput" } as const;
+  expect(storeFailure(store.createTenant(""))).toEqual(invalidInput);
+  expect(storeFailure(store.createTenant("   "))).toEqual(invalidInput);
+  expect(storeFailure(store.createTenant(42))).toEqual(invalidInput);
+  expect(storeFailure(store.createTenant(null))).toEqual(invalidInput);
+  expect(storeFailure(store.createTenant(undefined))).toEqual(invalidInput);
 });
 
 test("lists created tenants", () => {
   const store = createStore();
-  expect(store.listTenants()).toEqual([]);
+  expect(Effect.runSync(store.listTenants())).toEqual([]);
   mustCreateTenant(store, "Acme");
   mustCreateTenant(store, "Globex");
-  expect(store.listTenants()).toHaveLength(2);
+  expect(Effect.runSync(store.listTenants())).toHaveLength(2);
 });
 
 test("creates a todo with trimmed title for an existing tenant", () => {
   const store = createStore();
   const tenant = mustCreateTenant(store, "Acme");
-  const result = store.createTodo(tenant.id, "  Buy milk  ");
-  expect(result.ok).toBe(true);
-  if (result.ok) {
-    expect(result.todo.title).toBe("Buy milk");
-    expect(result.todo.tenantId).toBe(tenant.id);
-    expect(result.todo.id.startsWith("todo-")).toBe(true);
-    expect(result.todo.done).toBe(false);
-  }
+  const todo = Effect.runSync(store.createTodo(tenant.id, "  Buy milk  "));
+  expect(todo.title).toBe("Buy milk");
+  expect(todo.tenantId).toBe(tenant.id);
+  expect(todo.id.startsWith("todo-")).toBe(true);
+  expect(todo.done).toBe(false);
 });
 
 test("rejects todo creation with invalid tenant id or title", () => {
   const store = createStore();
   const tenant = mustCreateTenant(store, "Acme");
-  expect(store.createTodo("", "Buy milk")).toEqual({
-    ok: false,
-    reason: "invalid_input",
-  });
-  expect(store.createTodo("   ", "Buy milk")).toEqual({
-    ok: false,
-    reason: "invalid_input",
-  });
-  expect(store.createTodo(null, "Buy milk")).toEqual({
-    ok: false,
-    reason: "invalid_input",
-  });
-  expect(store.createTodo(tenant.id, "")).toEqual({
-    ok: false,
-    reason: "invalid_input",
-  });
-  expect(store.createTodo(tenant.id, "   ")).toEqual({
-    ok: false,
-    reason: "invalid_input",
-  });
-  expect(store.createTodo(tenant.id, 123)).toEqual({
-    ok: false,
-    reason: "invalid_input",
-  });
+  const invalidInput = { _tag: "InvalidInput" } as const;
+  expect(storeFailure(store.createTodo("", "Buy milk"))).toEqual(invalidInput);
+  expect(storeFailure(store.createTodo("   ", "Buy milk"))).toEqual(
+    invalidInput,
+  );
+  expect(storeFailure(store.createTodo(null, "Buy milk"))).toEqual(
+    invalidInput,
+  );
+  expect(storeFailure(store.createTodo(tenant.id, ""))).toEqual(invalidInput);
+  expect(storeFailure(store.createTodo(tenant.id, "   "))).toEqual(
+    invalidInput,
+  );
+  expect(storeFailure(store.createTodo(tenant.id, 123))).toEqual(invalidInput);
 });
 
 test("rejects todo creation for unknown tenant", () => {
   const store = createStore();
-  expect(store.createTodo("nope", "Buy milk")).toEqual({
-    ok: false,
-    reason: "tenant_not_found",
+  expect(storeFailure(store.createTodo("nope", "Buy milk"))).toEqual({
+    _tag: "TenantNotFound",
   });
 });
 
 test("lists empty todos for existing tenant without todos", () => {
   const store = createStore();
   const tenant = mustCreateTenant(store, "Acme");
-  expect(store.listTodos(tenant.id)).toEqual({ ok: true, todos: [] });
+  expect(Effect.runSync(store.listTodos(tenant.id))).toEqual([]);
 });
 
 test("lists todos only for the given tenant", () => {
@@ -117,12 +101,9 @@ test("lists todos only for the given tenant", () => {
   const b = mustCreateTenant(store, "B");
   mustCreateTodo(store, a.id, "A todo");
   mustCreateTodo(store, b.id, "B todo");
-  const result = store.listTodos(a.id);
-  expect(result.ok).toBe(true);
-  if (result.ok) {
-    expect(result.todos).toHaveLength(1);
-    expect(result.todos[0]?.title).toBe("A todo");
-  }
+  const todos = Effect.runSync(store.listTodos(a.id));
+  expect(todos).toHaveLength(1);
+  expect(todos[0]?.title).toBe("A todo");
 });
 
 test("lists every todo created for the same tenant", () => {
@@ -130,28 +111,19 @@ test("lists every todo created for the same tenant", () => {
   const tenant = mustCreateTenant(store, "Acme");
   mustCreateTodo(store, tenant.id, "First");
   mustCreateTodo(store, tenant.id, "Second");
-  const result = store.listTodos(tenant.id);
-  expect(result.ok).toBe(true);
-  if (result.ok) {
-    expect(result.todos).toHaveLength(2);
-    expect(result.todos.map((todo) => todo.title)).toEqual(["First", "Second"]);
-  }
+  const todos = Effect.runSync(store.listTodos(tenant.id));
+  expect(todos).toHaveLength(2);
+  expect(todos.map((todo) => todo.title)).toEqual(["First", "Second"]);
 });
 
 test("rejects listTodos for invalid or unknown tenant", () => {
   const store = createStore();
-  expect(store.listTodos("")).toEqual({ ok: false, reason: "invalid_input" });
-  expect(store.listTodos("   ")).toEqual({
-    ok: false,
-    reason: "invalid_input",
-  });
-  expect(store.listTodos(null)).toEqual({
-    ok: false,
-    reason: "invalid_input",
-  });
-  expect(store.listTodos("nope")).toEqual({
-    ok: false,
-    reason: "tenant_not_found",
+  const invalidInput = { _tag: "InvalidInput" } as const;
+  expect(storeFailure(store.listTodos(""))).toEqual(invalidInput);
+  expect(storeFailure(store.listTodos("   "))).toEqual(invalidInput);
+  expect(storeFailure(store.listTodos(null))).toEqual(invalidInput);
+  expect(storeFailure(store.listTodos("nope"))).toEqual({
+    _tag: "TenantNotFound",
   });
 });
 
@@ -159,12 +131,10 @@ test("toggles a todo done state", () => {
   const store = createStore();
   const tenant = mustCreateTenant(store, "Acme");
   const todo = mustCreateTodo(store, tenant.id, "Task");
-  const first = store.toggleTodo(todo.id, tenant.id);
-  expect(first.ok).toBe(true);
-  if (first.ok) expect(first.todo.done).toBe(true);
-  const second = store.toggleTodo(todo.id, tenant.id);
-  expect(second.ok).toBe(true);
-  if (second.ok) expect(second.todo.done).toBe(false);
+  const first = Effect.runSync(store.toggleTodo(todo.id, tenant.id));
+  expect(first.done).toBe(true);
+  const second = Effect.runSync(store.toggleTodo(todo.id, tenant.id));
+  expect(second.done).toBe(false);
 });
 
 test("rejects toggle for invalid input, unknown todo, or wrong tenant", () => {
@@ -172,34 +142,21 @@ test("rejects toggle for invalid input, unknown todo, or wrong tenant", () => {
   const a = mustCreateTenant(store, "A");
   const b = mustCreateTenant(store, "B");
   const todo = mustCreateTodo(store, a.id, "Task");
-  expect(store.toggleTodo("", a.id)).toEqual({
-    ok: false,
-    reason: "invalid_input",
-  });
-  expect(store.toggleTodo(todo.id, "")).toEqual({
-    ok: false,
-    reason: "invalid_input",
-  });
-  expect(store.toggleTodo(null, a.id)).toEqual({
-    ok: false,
-    reason: "invalid_input",
-  });
-  expect(store.toggleTodo("nope", a.id)).toEqual({
-    ok: false,
-    reason: "todo_not_found",
-  });
-  expect(store.toggleTodo(todo.id, b.id)).toEqual({
-    ok: false,
-    reason: "todo_not_found",
-  });
+  const invalidInput = { _tag: "InvalidInput" } as const;
+  const todoNotFound = { _tag: "TodoNotFound" } as const;
+  expect(storeFailure(store.toggleTodo("", a.id))).toEqual(invalidInput);
+  expect(storeFailure(store.toggleTodo(todo.id, ""))).toEqual(invalidInput);
+  expect(storeFailure(store.toggleTodo(null, a.id))).toEqual(invalidInput);
+  expect(storeFailure(store.toggleTodo("nope", a.id))).toEqual(todoNotFound);
+  expect(storeFailure(store.toggleTodo(todo.id, b.id))).toEqual(todoNotFound);
 });
 
 test("deletes a todo and removes it from tenant listing", () => {
   const store = createStore();
   const tenant = mustCreateTenant(store, "Acme");
   const todo = mustCreateTodo(store, tenant.id, "Task");
-  expect(store.deleteTodo(todo.id, tenant.id)).toEqual({ ok: true });
-  expect(store.listTodos(tenant.id)).toEqual({ ok: true, todos: [] });
+  expect(Effect.runSync(store.deleteTodo(todo.id, tenant.id))).toBeUndefined();
+  expect(Effect.runSync(store.listTodos(tenant.id))).toEqual([]);
 });
 
 test("rejects delete for invalid input, unknown todo, or wrong tenant", () => {
@@ -207,24 +164,11 @@ test("rejects delete for invalid input, unknown todo, or wrong tenant", () => {
   const a = mustCreateTenant(store, "A");
   const b = mustCreateTenant(store, "B");
   const todo = mustCreateTodo(store, a.id, "Task");
-  expect(store.deleteTodo("", a.id)).toEqual({
-    ok: false,
-    reason: "invalid_input",
-  });
-  expect(store.deleteTodo(todo.id, "")).toEqual({
-    ok: false,
-    reason: "invalid_input",
-  });
-  expect(store.deleteTodo(undefined, a.id)).toEqual({
-    ok: false,
-    reason: "invalid_input",
-  });
-  expect(store.deleteTodo("nope", a.id)).toEqual({
-    ok: false,
-    reason: "todo_not_found",
-  });
-  expect(store.deleteTodo(todo.id, b.id)).toEqual({
-    ok: false,
-    reason: "todo_not_found",
-  });
+  const invalidInput = { _tag: "InvalidInput" } as const;
+  const todoNotFound = { _tag: "TodoNotFound" } as const;
+  expect(storeFailure(store.deleteTodo("", a.id))).toEqual(invalidInput);
+  expect(storeFailure(store.deleteTodo(todo.id, ""))).toEqual(invalidInput);
+  expect(storeFailure(store.deleteTodo(undefined, a.id))).toEqual(invalidInput);
+  expect(storeFailure(store.deleteTodo("nope", a.id))).toEqual(todoNotFound);
+  expect(storeFailure(store.deleteTodo(todo.id, b.id))).toEqual(todoNotFound);
 });

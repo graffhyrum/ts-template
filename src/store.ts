@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { type } from "arktype";
 
 const NonEmptyTrimmedString = type("string.trim").to("string > 0");
@@ -20,39 +21,29 @@ export type Todo = {
   readonly createdAt: number;
 };
 
-export type CreateTenantResult =
-  | { readonly ok: true; readonly tenant: Tenant }
-  | { readonly ok: false; readonly reason: "invalid_input" };
-
-export type CreateTodoResult =
-  | { readonly ok: true; readonly todo: Todo }
-  | {
-      readonly ok: false;
-      readonly reason: "invalid_input" | "tenant_not_found";
-    };
-
-export type ListTodosResult =
-  | { readonly ok: true; readonly todos: readonly Todo[] }
-  | {
-      readonly ok: false;
-      readonly reason: "invalid_input" | "tenant_not_found";
-    };
-
-export type ToggleTodoResult =
-  | { readonly ok: true; readonly todo: Todo }
-  | { readonly ok: false; readonly reason: "invalid_input" | "todo_not_found" };
-
-export type DeleteTodoResult =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly reason: "invalid_input" | "todo_not_found" };
+export type StoreError =
+  | { readonly _tag: "InvalidInput" }
+  | { readonly _tag: "TenantNotFound" }
+  | { readonly _tag: "TodoNotFound" };
 
 export type Store = {
-  readonly createTenant: (name: unknown) => CreateTenantResult;
-  readonly listTenants: () => readonly Tenant[];
-  readonly createTodo: (tenantId: unknown, title: unknown) => CreateTodoResult;
-  readonly listTodos: (tenantId: unknown) => ListTodosResult;
-  readonly toggleTodo: (id: unknown, tenantId: unknown) => ToggleTodoResult;
-  readonly deleteTodo: (id: unknown, tenantId: unknown) => DeleteTodoResult;
+  readonly createTenant: (name: unknown) => Effect.Effect<Tenant, StoreError>;
+  readonly listTenants: () => Effect.Effect<readonly Tenant[]>;
+  readonly createTodo: (
+    tenantId: unknown,
+    title: unknown,
+  ) => Effect.Effect<Todo, StoreError>;
+  readonly listTodos: (
+    tenantId: unknown,
+  ) => Effect.Effect<readonly Todo[], StoreError>;
+  readonly toggleTodo: (
+    id: unknown,
+    tenantId: unknown,
+  ) => Effect.Effect<Todo, StoreError>;
+  readonly deleteTodo: (
+    id: unknown,
+    tenantId: unknown,
+  ) => Effect.Effect<void, StoreError>;
 };
 
 export function createStore(): Store {
@@ -61,80 +52,92 @@ export function createStore(): Store {
   const tenantTodos = new Map<TenantId, Set<TodoId>>();
 
   return {
-    createTenant: (rawName) => {
-      const name = parseTrimmedString(rawName);
-      if (name === undefined) return { ok: false, reason: "invalid_input" };
-      const tenant: Tenant = { id: newTenantId(), name };
-      tenants.set(tenant.id, tenant);
-      return { ok: true, tenant };
-    },
-    listTenants: () => [...tenants.values()],
-    createTodo: (rawTenantId, rawTitle) => {
-      const tenantId = parseTenantId(rawTenantId);
-      const title = parseTrimmedString(rawTitle);
-      if (tenantId === undefined || title === undefined) {
-        return { ok: false, reason: "invalid_input" };
-      }
-      if (!tenants.has(tenantId)) {
-        return { ok: false, reason: "tenant_not_found" };
-      }
-      const todo: Todo = {
-        id: newTodoId(),
-        tenantId,
-        title,
-        done: false,
-        createdAt: Date.now(),
-      };
-      todos.set(todo.id, todo);
-      const ids = tenantTodos.get(tenantId);
-      if (ids) ids.add(todo.id);
-      else tenantTodos.set(tenantId, new Set([todo.id]));
-      return { ok: true, todo };
-    },
-    listTodos: (rawTenantId) => {
-      const tenantId = parseTenantId(rawTenantId);
-      if (tenantId === undefined) return { ok: false, reason: "invalid_input" };
-      if (!tenants.has(tenantId)) {
-        return { ok: false, reason: "tenant_not_found" };
-      }
-      const listedTodos: Todo[] = [];
-      const ids = tenantTodos.get(tenantId);
-      if (ids) {
-        for (const id of ids) {
-          const todo = todos.get(id);
-          if (todo) listedTodos.push(todo);
+    createTenant: (rawName) =>
+      Effect.gen(function* () {
+        const name = parseTrimmedString(rawName);
+        if (name === undefined) {
+          return yield* Effect.fail({ _tag: "InvalidInput" as const });
         }
-      }
-      return { ok: true, todos: listedTodos };
-    },
-    toggleTodo: (rawId, rawTenantId) => {
-      const id = parseTodoId(rawId);
-      const tenantId = parseTenantId(rawTenantId);
-      if (id === undefined || tenantId === undefined) {
-        return { ok: false, reason: "invalid_input" };
-      }
-      const existing = todos.get(id);
-      if (existing?.tenantId !== tenantId) {
-        return { ok: false, reason: "todo_not_found" };
-      }
-      const updated: Todo = { ...existing, done: !existing.done };
-      todos.set(id, updated);
-      return { ok: true, todo: updated };
-    },
-    deleteTodo: (rawId, rawTenantId) => {
-      const id = parseTodoId(rawId);
-      const tenantId = parseTenantId(rawTenantId);
-      if (id === undefined || tenantId === undefined) {
-        return { ok: false, reason: "invalid_input" };
-      }
-      const existing = todos.get(id);
-      if (existing?.tenantId !== tenantId) {
-        return { ok: false, reason: "todo_not_found" };
-      }
-      todos.delete(id);
-      tenantTodos.get(tenantId)?.delete(id);
-      return { ok: true };
-    },
+        const tenant: Tenant = { id: newTenantId(), name };
+        yield* Effect.sync(() => tenants.set(tenant.id, tenant));
+        return tenant;
+      }),
+    listTenants: () => Effect.sync(() => [...tenants.values()]),
+    createTodo: (rawTenantId, rawTitle) =>
+      Effect.gen(function* () {
+        const tenantId = parseTenantId(rawTenantId);
+        const title = parseTrimmedString(rawTitle);
+        if (tenantId === undefined || title === undefined) {
+          return yield* Effect.fail({ _tag: "InvalidInput" as const });
+        }
+        if (!tenants.has(tenantId)) {
+          return yield* Effect.fail({ _tag: "TenantNotFound" as const });
+        }
+        const todo: Todo = {
+          id: newTodoId(),
+          tenantId,
+          title,
+          done: false,
+          createdAt: Date.now(),
+        };
+        yield* Effect.sync(() => {
+          todos.set(todo.id, todo);
+          const ids = tenantTodos.get(tenantId);
+          if (ids) ids.add(todo.id);
+          else tenantTodos.set(tenantId, new Set([todo.id]));
+        });
+        return todo;
+      }),
+    listTodos: (rawTenantId) =>
+      Effect.gen(function* () {
+        const tenantId = parseTenantId(rawTenantId);
+        if (tenantId === undefined) {
+          return yield* Effect.fail({ _tag: "InvalidInput" as const });
+        }
+        if (!tenants.has(tenantId)) {
+          return yield* Effect.fail({ _tag: "TenantNotFound" as const });
+        }
+        const listedTodos: Todo[] = [];
+        const ids = tenantTodos.get(tenantId);
+        if (ids) {
+          for (const id of ids) {
+            const todo = todos.get(id);
+            if (todo) listedTodos.push(todo);
+          }
+        }
+        return listedTodos;
+      }),
+    toggleTodo: (rawId, rawTenantId) =>
+      Effect.gen(function* () {
+        const id = parseTodoId(rawId);
+        const tenantId = parseTenantId(rawTenantId);
+        if (id === undefined || tenantId === undefined) {
+          return yield* Effect.fail({ _tag: "InvalidInput" as const });
+        }
+        const existing = todos.get(id);
+        if (existing?.tenantId !== tenantId) {
+          return yield* Effect.fail({ _tag: "TodoNotFound" as const });
+        }
+        const updated: Todo = { ...existing, done: !existing.done };
+        yield* Effect.sync(() => todos.set(id, updated));
+        return updated;
+      }),
+    deleteTodo: (rawId, rawTenantId) =>
+      Effect.gen(function* () {
+        const id = parseTodoId(rawId);
+        const tenantId = parseTenantId(rawTenantId);
+        if (id === undefined || tenantId === undefined) {
+          return yield* Effect.fail({ _tag: "InvalidInput" as const });
+        }
+        const existing = todos.get(id);
+        if (existing?.tenantId !== tenantId) {
+          return yield* Effect.fail({ _tag: "TodoNotFound" as const });
+        }
+        yield* Effect.sync(() => {
+          todos.delete(id);
+          tenantTodos.get(tenantId)?.delete(id);
+        });
+      }),
   };
 }
 

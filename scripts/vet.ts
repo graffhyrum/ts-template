@@ -19,7 +19,10 @@ const steps = [
 await runGate(steps);
 
 async function runGate(gateSteps: readonly Step[]): Promise<void> {
-  await Promise.all([...gateSteps.map(runStep), runCoveragePipeline()]);
+  for (const step of gateSteps) {
+    await runStep(step);
+  }
+  await runCoveragePipeline();
   process.exit(0);
 }
 

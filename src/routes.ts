@@ -1,108 +1,88 @@
-import type { Store } from "./store.ts";
+import { Effect } from "effect";
+import type { Store, StoreError } from "./store.ts";
 
-type FailureReason = "invalid_input" | "tenant_not_found" | "todo_not_found";
+type ApiError = StoreError | { readonly _tag: "InvalidJson" };
 
 export function createApiHandler(
   store: Store,
 ): (request: Request) => Promise<Response> {
-  return async (request: Request) => handleRequest(store, request);
+  return (request) =>
+    Effect.runPromise(
+      handleRequest(store, request).pipe(
+        Effect.catch((error) => Effect.succeed(failureResponse(error))),
+      ),
+    );
 }
 
-async function handleRequest(
+function handleRequest(
   store: Store,
   request: Request,
-): Promise<Response> {
-  const url = new URL(request.url);
-  const path = url.pathname;
-  const method = request.method;
+): Effect.Effect<Response, ApiError> {
+  return Effect.gen(function* () {
+    const url = new URL(request.url);
+    const path = url.pathname;
+    const method = request.method;
 
-  if (path === "/api/tenants" && method === "GET") {
-    return jsonResponse(200, store.listTenants());
-  }
-  if (path === "/api/tenants" && method === "POST") {
-    return handleCreateTenant(store, request);
-  }
-  if (path === "/api/todos" && method === "GET") {
-    return handleListTodos(store, url);
-  }
-  if (path === "/api/todos" && method === "POST") {
-    return handleCreateTodo(store, request);
-  }
-  const todoMatch = path.match(/^\/api\/todos\/([^/]+)$/);
-  if (todoMatch !== null) {
-    const id = todoMatch[1];
-    if (method === "PATCH") return handleToggleTodo(store, id, url);
-    if (method === "DELETE") return handleDeleteTodo(store, id, url);
-  }
-  return jsonResponse(404, { error: "not found" });
+    if (path === "/api/tenants" && method === "GET") {
+      return jsonResponse(200, yield* store.listTenants());
+    }
+    if (path === "/api/tenants" && method === "POST") {
+      const body = yield* readJson(request);
+      const tenant = yield* store.createTenant(body?.name);
+      return jsonResponse(201, tenant);
+    }
+    if (path === "/api/todos" && method === "GET") {
+      const todos = yield* store.listTodos(url.searchParams.get("tenantId"));
+      return jsonResponse(200, todos);
+    }
+    if (path === "/api/todos" && method === "POST") {
+      const body = yield* readJson(request);
+      const todo = yield* store.createTodo(body?.tenantId, body?.title);
+      return jsonResponse(201, todo);
+    }
+    const todoMatch = path.match(/^\/api\/todos\/([^/]+)$/);
+    if (todoMatch !== null) {
+      const id = todoMatch[1];
+      if (method === "PATCH") {
+        const todo = yield* store.toggleTodo(
+          id,
+          url.searchParams.get("tenantId"),
+        );
+        return jsonResponse(200, todo);
+      }
+      if (method === "DELETE") {
+        yield* store.deleteTodo(id, url.searchParams.get("tenantId"));
+        return new Response(null, { status: 204 });
+      }
+    }
+    return jsonResponse(404, { error: "not found" });
+  });
 }
 
-async function handleCreateTenant(
-  store: Store,
+function readJson(
   request: Request,
-): Promise<Response> {
-  const body = await readJson(request);
-  const result = store.createTenant(body?.name);
-  if (!result.ok) return failureResponse(result.reason);
-  return jsonResponse(201, result.tenant);
+): Effect.Effect<Record<string, unknown> | undefined, ApiError> {
+  return Effect.tryPromise({
+    try: async () => (await request.json()) as unknown,
+    catch: () => ({ _tag: "InvalidJson" as const }),
+  }).pipe(
+    Effect.map((parsed) => {
+      if (typeof parsed !== "object" || parsed === null) return undefined;
+      return parsed as Record<string, unknown>;
+    }),
+  );
 }
 
-function handleListTodos(store: Store, url: URL): Response {
-  const result = store.listTodos(url.searchParams.get("tenantId"));
-  if (!result.ok) return failureResponse(result.reason);
-  return jsonResponse(200, result.todos);
-}
-
-async function handleCreateTodo(
-  store: Store,
-  request: Request,
-): Promise<Response> {
-  const body = await readJson(request);
-  const result = store.createTodo(body?.tenantId, body?.title);
-  if (!result.ok) return failureResponse(result.reason);
-  return jsonResponse(201, result.todo);
-}
-
-function handleToggleTodo(
-  store: Store,
-  id: string | undefined,
-  url: URL,
-): Response {
-  const result = store.toggleTodo(id, url.searchParams.get("tenantId"));
-  if (!result.ok) return failureResponse(result.reason);
-  return jsonResponse(200, result.todo);
-}
-
-function handleDeleteTodo(
-  store: Store,
-  id: string | undefined,
-  url: URL,
-): Response {
-  const result = store.deleteTodo(id, url.searchParams.get("tenantId"));
-  if (!result.ok) return failureResponse(result.reason);
-  return new Response(null, { status: 204 });
-}
-
-async function readJson(
-  request: Request,
-): Promise<Record<string, unknown> | undefined> {
-  try {
-    const parsed: unknown = await request.json();
-    if (typeof parsed !== "object" || parsed === null) return undefined;
-    return parsed as Record<string, unknown>;
-  } catch {
-    return undefined;
+function failureResponse(error: ApiError): Response {
+  switch (error._tag) {
+    case "InvalidInput":
+    case "InvalidJson":
+      return jsonResponse(400, { error: "invalid input" });
+    case "TenantNotFound":
+      return jsonResponse(404, { error: "tenant not found" });
+    case "TodoNotFound":
+      return jsonResponse(404, { error: "todo not found" });
   }
-}
-
-function failureResponse(reason: FailureReason): Response {
-  if (reason === "invalid_input") {
-    return jsonResponse(400, { error: "invalid input" });
-  }
-  if (reason === "tenant_not_found") {
-    return jsonResponse(404, { error: "tenant not found" });
-  }
-  return jsonResponse(404, { error: "todo not found" });
 }
 
 function jsonResponse(status: number, body: unknown): Response {

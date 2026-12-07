@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { type } from "arktype";
 
 const tenantSchema = type({ id: "string", name: "string" });
@@ -18,6 +19,11 @@ export type Transport = (
   init?: RequestInit,
 ) => Promise<Response>;
 
+type ClientError = {
+  readonly _tag: "TransportError";
+  readonly cause: unknown;
+};
+
 export type ClientView = {
   readonly setTenants: (tenants: readonly Tenant[]) => void;
   readonly setSelectedTenant: (tenantId: string) => void;
@@ -27,12 +33,12 @@ export type ClientView = {
 };
 
 export type TodoClient = {
-  readonly loadTenants: () => Promise<void>;
-  readonly selectTenant: (tenantId: string) => Promise<void>;
-  readonly addTenant: (name: string) => Promise<void>;
-  readonly addTodo: (title: string) => Promise<void>;
-  readonly toggleTodo: (id: string) => Promise<void>;
-  readonly deleteTodo: (id: string) => Promise<void>;
+  readonly loadTenants: () => Effect.Effect<void, ClientError>;
+  readonly selectTenant: (tenantId: string) => Effect.Effect<void, ClientError>;
+  readonly addTenant: (name: string) => Effect.Effect<void, ClientError>;
+  readonly addTodo: (title: string) => Effect.Effect<void, ClientError>;
+  readonly toggleTodo: (id: string) => Effect.Effect<void, ClientError>;
+  readonly deleteTodo: (id: string) => Effect.Effect<void, ClientError>;
 };
 
 type ClientState = {
@@ -55,125 +61,178 @@ export function createTodoClient(
   };
 }
 
-async function addTenant(
+function addTenant(
   state: ClientState,
   transport: Transport,
   view: ClientView,
   name: string,
-): Promise<void> {
-  const response = await transport("/api/tenants", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ name }),
+): Effect.Effect<void, ClientError> {
+  return Effect.gen(function* () {
+    const response = yield* sendRequest(transport, "/api/tenants", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    if (!response.ok) return;
+    const tenant = yield* decodeJson(response, tenantSchema);
+    if (tenant === undefined) return;
+    yield* Effect.sync(() => {
+      view.clearNewTenantInput();
+      state.currentTenantId = tenant.id;
+    });
+    yield* loadTenants(state, transport, view);
   });
-  if (!response.ok) return;
-  const tenant = await decodeJson(response, tenantSchema);
-  if (tenant === undefined) return;
-  view.clearNewTenantInput();
-  state.currentTenantId = tenant.id;
-  await loadTenants(state, transport, view);
 }
 
-async function loadTenants(
+function loadTenants(
   state: ClientState,
   transport: Transport,
   view: ClientView,
-): Promise<void> {
-  const response = await transport("/api/tenants");
-  if (!response.ok) return;
-  const tenants = await decodeJson(response, tenantsSchema);
-  if (tenants === undefined) return;
-  view.setTenants(tenants);
-  if (state.currentTenantId === undefined && tenants.length > 0) {
-    state.currentTenantId = tenants[0]?.id;
-  }
-  if (state.currentTenantId !== undefined) {
-    view.setSelectedTenant(state.currentTenantId);
-    await loadTodos(state.currentTenantId, transport, view);
-  }
+): Effect.Effect<void, ClientError> {
+  return Effect.gen(function* () {
+    const response = yield* sendRequest(transport, "/api/tenants");
+    if (!response.ok) return;
+    const tenants = yield* decodeJson(response, tenantsSchema);
+    if (tenants === undefined) return;
+    const selectedTenantId = yield* Effect.sync(() => {
+      view.setTenants(tenants);
+      if (state.currentTenantId === undefined && tenants.length > 0) {
+        state.currentTenantId = tenants[0]?.id;
+      }
+      if (state.currentTenantId !== undefined) {
+        view.setSelectedTenant(state.currentTenantId);
+      }
+      return state.currentTenantId;
+    });
+    if (selectedTenantId !== undefined) {
+      yield* loadTodos(selectedTenantId, transport, view);
+    }
+  });
 }
 
-async function selectTenant(
+function selectTenant(
   state: ClientState,
   transport: Transport,
   view: ClientView,
   tenantId: string,
-): Promise<void> {
-  state.currentTenantId = tenantId;
-  await loadTodos(tenantId, transport, view);
+): Effect.Effect<void, ClientError> {
+  return Effect.gen(function* () {
+    yield* Effect.sync(() => {
+      state.currentTenantId = tenantId;
+    });
+    yield* loadTodos(tenantId, transport, view);
+  });
 }
 
-async function addTodo(
+function addTodo(
   state: ClientState,
   transport: Transport,
   view: ClientView,
   title: string,
-): Promise<void> {
-  if (state.currentTenantId === undefined) return;
-  const response = await transport("/api/todos", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ tenantId: state.currentTenantId, title }),
+): Effect.Effect<void, ClientError> {
+  return Effect.gen(function* () {
+    const tenantId = state.currentTenantId;
+    if (tenantId === undefined) return;
+    const response = yield* sendRequest(transport, "/api/todos", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ tenantId, title }),
+    });
+    if (!response.ok) return;
+    yield* Effect.sync(() => view.clearNewTodoInput());
+    yield* loadSelectedTodos(state, transport, view);
   });
-  if (!response.ok) return;
-  view.clearNewTodoInput();
-  await loadTodos(state.currentTenantId, transport, view);
 }
 
-async function toggleTodo(
+function toggleTodo(
   state: ClientState,
   transport: Transport,
   view: ClientView,
   id: string,
-): Promise<void> {
-  if (state.currentTenantId === undefined) return;
-  const response = await transport(
-    `/api/todos/${encodeURIComponent(id)}?tenantId=${encodeURIComponent(state.currentTenantId)}`,
-    { method: "PATCH" },
-  );
-  if (!response.ok) return;
-  await loadTodos(state.currentTenantId, transport, view);
+): Effect.Effect<void, ClientError> {
+  return Effect.gen(function* () {
+    const tenantId = state.currentTenantId;
+    if (tenantId === undefined) return;
+    const response = yield* sendRequest(
+      transport,
+      `/api/todos/${encodeURIComponent(id)}?tenantId=${encodeURIComponent(tenantId)}`,
+      { method: "PATCH" },
+    );
+    if (!response.ok) return;
+    yield* loadSelectedTodos(state, transport, view);
+  });
 }
 
-async function deleteTodo(
+function deleteTodo(
   state: ClientState,
   transport: Transport,
   view: ClientView,
   id: string,
-): Promise<void> {
-  if (state.currentTenantId === undefined) return;
-  const response = await transport(
-    `/api/todos/${encodeURIComponent(id)}?tenantId=${encodeURIComponent(state.currentTenantId)}`,
-    { method: "DELETE" },
-  );
-  if (!response.ok) return;
-  await loadTodos(state.currentTenantId, transport, view);
+): Effect.Effect<void, ClientError> {
+  return Effect.gen(function* () {
+    const tenantId = state.currentTenantId;
+    if (tenantId === undefined) return;
+    const response = yield* sendRequest(
+      transport,
+      `/api/todos/${encodeURIComponent(id)}?tenantId=${encodeURIComponent(tenantId)}`,
+      { method: "DELETE" },
+    );
+    if (!response.ok) return;
+    yield* loadSelectedTodos(state, transport, view);
+  });
 }
 
-async function loadTodos(
+function loadSelectedTodos(
+  state: ClientState,
+  transport: Transport,
+  view: ClientView,
+): Effect.Effect<void, ClientError> {
+  return Effect.gen(function* () {
+    const tenantId = state.currentTenantId;
+    if (tenantId === undefined) return;
+    yield* loadTodos(tenantId, transport, view);
+  });
+}
+
+function loadTodos(
   tenantId: string,
   transport: Transport,
   view: ClientView,
-): Promise<void> {
-  const response = await transport(
-    `/api/todos?tenantId=${encodeURIComponent(tenantId)}`,
-  );
-  if (!response.ok) return;
-  const todos = await decodeJson(response, todosSchema);
-  if (todos === undefined) return;
-  view.setTodos(todos);
+): Effect.Effect<void, ClientError> {
+  return Effect.gen(function* () {
+    const response = yield* sendRequest(
+      transport,
+      `/api/todos?tenantId=${encodeURIComponent(tenantId)}`,
+    );
+    if (!response.ok) return;
+    const todos = yield* decodeJson(response, todosSchema);
+    if (todos === undefined) return;
+    yield* Effect.sync(() => view.setTodos(todos));
+  });
 }
 
-async function decodeJson<T>(
+function sendRequest(
+  transport: Transport,
+  input: string,
+  init?: RequestInit,
+): Effect.Effect<Response, ClientError> {
+  return Effect.tryPromise({
+    try: () => transport(input, init),
+    catch: (cause) => ({ _tag: "TransportError" as const, cause }),
+  });
+}
+
+function decodeJson<T>(
   response: Response,
   schema: (data: unknown) => T | type.errors,
-): Promise<T | undefined> {
-  try {
-    const parsed: unknown = await response.json();
-    const result = schema(parsed);
-    if (result instanceof type.errors) return undefined;
-    return result;
-  } catch {
-    return undefined;
-  }
+): Effect.Effect<T | undefined> {
+  return Effect.tryPromise({
+    try: async () => {
+      const parsed: unknown = await response.json();
+      const result = schema(parsed);
+      if (result instanceof type.errors) return undefined;
+      return result;
+    },
+    catch: () => ({ _tag: "InvalidJson" as const }),
+  }).pipe(Effect.catch(() => Effect.succeed(undefined)));
 }

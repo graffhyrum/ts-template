@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   createTodoClient,
   type ClientView,
@@ -31,7 +32,7 @@ function mountTodoBrowser(): void {
   const view = createBrowserView(elements);
   const client = createTodoClient((input, init) => fetch(input, init), view);
   wireEvents(elements, client);
-  void client.loadTenants();
+  void Effect.runPromise(client.loadTenants());
 }
 
 function queryElements(): BrowserElements {
@@ -112,24 +113,26 @@ function escapeHtml(value: string): string {
 function wireEvents(elements: BrowserElements, client: TodoClient): void {
   elements.tenantSelect?.addEventListener("change", () => {
     if (elements.tenantSelect !== null) {
-      void client.selectTenant(elements.tenantSelect.value);
+      void Effect.runPromise(client.selectTenant(elements.tenantSelect.value));
     }
   });
   elements.addTenantButton?.addEventListener("click", () => {
-    void client.addTenant(elements.newTenantInput?.value ?? "");
+    void Effect.runPromise(
+      client.addTenant(elements.newTenantInput?.value ?? ""),
+    );
   });
   elements.addTodoButton?.addEventListener("click", () => {
-    void client.addTodo(elements.newTodoInput?.value ?? "");
+    void Effect.runPromise(client.addTodo(elements.newTodoInput?.value ?? ""));
   });
   elements.todosContainer?.addEventListener("change", (event) => {
     const target = event.target as HTMLInputElement | null;
     if (target?.dataset.id !== undefined) {
-      void client.toggleTodo(target.dataset.id);
+      void Effect.runPromise(client.toggleTodo(target.dataset.id));
     }
   });
   elements.todosContainer?.addEventListener("click", (event) => {
     const target = event.target as HTMLElement | null;
     const id = target?.dataset.delete;
-    if (id !== undefined) void client.deleteTodo(id);
+    if (id !== undefined) void Effect.runPromise(client.deleteTodo(id));
   });
 }
