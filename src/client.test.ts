@@ -1,31 +1,37 @@
 import { expect, test } from "bun:test";
-import { createTodoClient, type ClientView, type Transport } from "./client.ts";
+import {
+  createTodoClient,
+  type ClientView,
+  type Tenant,
+  type Todo,
+  type Transport,
+} from "./client.ts";
 import { createApiHandler } from "./routes.ts";
 import { createStore } from "./store.ts";
 
 type FakeView = ClientView & {
-  tenantOptionsHtml: string;
+  tenants: readonly Tenant[];
   selectedTenant: string | undefined;
-  todosHtml: string;
+  todos: readonly Todo[];
   clearedTenantInputs: number;
   clearedTodoInputs: number;
 };
 
 function createFakeView(): FakeView {
   const view: FakeView = {
-    tenantOptionsHtml: "",
+    tenants: [],
     selectedTenant: undefined,
-    todosHtml: "",
+    todos: [],
     clearedTenantInputs: 0,
     clearedTodoInputs: 0,
-    setTenantOptionsHtml: (html) => {
-      view.tenantOptionsHtml = html;
+    setTenants: (tenants) => {
+      view.tenants = tenants;
     },
     setSelectedTenant: (tenantId) => {
       view.selectedTenant = tenantId;
     },
-    setTodosHtml: (html) => {
-      view.todosHtml = html;
+    setTodos: (todos) => {
+      view.todos = todos;
     },
     clearNewTenantInput: () => {
       view.clearedTenantInputs += 1;
@@ -48,19 +54,19 @@ function createInProcessTransport(): {
   return { transport, store };
 }
 
-test("loadTenants renders empty options when no tenants exist", async () => {
+test("loadTenants passes empty tenant and todo lists when no tenants exist", async () => {
   const { transport } = createInProcessTransport();
   const view = createFakeView();
   const client = createTodoClient(transport, view);
 
   await client.loadTenants();
 
-  expect(view.tenantOptionsHtml).toBe("");
+  expect(view.tenants).toEqual([]);
   expect(view.selectedTenant).toBeUndefined();
-  expect(view.todosHtml).toBe("");
+  expect(view.todos).toEqual([]);
 });
 
-test("loadTenants selects first tenant, escapes HTML, and loads its todos", async () => {
+test("loadTenants selects first tenant and passes its data to the view", async () => {
   const { transport, store } = createInProcessTransport();
   const created = store.createTenant('<b>Acme & "Co"</b>');
   expect(created.ok).toBe(true);
@@ -72,14 +78,13 @@ test("loadTenants selects first tenant, escapes HTML, and loads its todos", asyn
 
   await client.loadTenants();
 
-  expect(view.tenantOptionsHtml).toContain(
-    `<option value="${created.tenant.id}">&lt;b&gt;Acme &amp; &quot;Co&quot;&lt;/b&gt;</option>`,
-  );
+  expect(view.tenants).toHaveLength(1);
+  expect(view.tenants[0]?.name).toBe('<b>Acme & "Co"</b>');
   expect(view.selectedTenant).toBe(created.tenant.id);
-  expect(view.todosHtml).toContain("Buy &lt;milk&gt;");
+  expect(view.todos[0]?.title).toBe("Buy <milk>");
 });
 
-test("addTenant creates tenant, clears input, selects it, and renders option", async () => {
+test("addTenant creates tenant, clears input, selects it, and passes it to the view", async () => {
   const { transport } = createInProcessTransport();
   const view = createFakeView();
   const client = createTodoClient(transport, view);
@@ -88,8 +93,8 @@ test("addTenant creates tenant, clears input, selects it, and renders option", a
 
   expect(view.clearedTenantInputs).toBe(1);
   expect(view.selectedTenant).toBeDefined();
-  expect(view.tenantOptionsHtml).toContain(">Acme</option>");
-  expect(view.todosHtml).toBe("");
+  expect(view.tenants[0]?.name).toBe("Acme");
+  expect(view.todos).toEqual([]);
 });
 
 test("addTenant ignores invalid tenant name without clearing input", async () => {
@@ -103,7 +108,7 @@ test("addTenant ignores invalid tenant name without clearing input", async () =>
   expect(view.selectedTenant).toBeUndefined();
 });
 
-test("addTodo, toggleTodo, and deleteTodo update rendered todos for selected tenant", async () => {
+test("addTodo, toggleTodo, and deleteTodo update todos for selected tenant", async () => {
   const { transport, store } = createInProcessTransport();
   const view = createFakeView();
   const client = createTodoClient(transport, view);
@@ -121,19 +126,18 @@ test("addTodo, toggleTodo, and deleteTodo update rendered todos for selected ten
   const todo = listed.todos[0];
   expect(todo).toBeDefined();
   if (todo === undefined) return;
-  expect(view.todosHtml).toContain(`data-id="${todo.id}"`);
-  expect(view.todosHtml).toContain("Buy milk");
-  expect(view.todosHtml).not.toContain('class="done"');
+  expect(view.todos[0]?.id).toBe(todo.id);
+  expect(view.todos[0]?.title).toBe("Buy milk");
+  expect(view.todos[0]?.done).toBe(false);
 
   await client.toggleTodo(todo.id);
-  expect(view.todosHtml).toContain("checked");
-  expect(view.todosHtml).toContain('class="done"');
+  expect(view.todos[0]?.done).toBe(true);
 
   await client.deleteTodo(todo.id);
-  expect(view.todosHtml).toBe("");
+  expect(view.todos).toEqual([]);
 });
 
-test("selectTenant switches active tenant and renders only its todos", async () => {
+test("selectTenant switches active tenant and passes only its todos", async () => {
   const { transport, store } = createInProcessTransport();
   const acme = store.createTenant("Acme");
   const beta = store.createTenant("Beta");
@@ -147,12 +151,10 @@ test("selectTenant switches active tenant and renders only its todos", async () 
   const client = createTodoClient(transport, view);
 
   await client.loadTenants();
-  expect(view.todosHtml).toContain("Acme task");
-  expect(view.todosHtml).not.toContain("Beta task");
+  expect(view.todos.map((todo) => todo.title)).toEqual(["Acme task"]);
 
   await client.selectTenant(beta.tenant.id);
-  expect(view.todosHtml).toContain("Beta task");
-  expect(view.todosHtml).not.toContain("Acme task");
+  expect(view.todos.map((todo) => todo.title)).toEqual(["Beta task"]);
 });
 
 test("todo mutations no-op when no tenant is selected", async () => {
@@ -217,5 +219,5 @@ test("handles failing and malformed JSON responses cleanly via ArkType", async (
 
   expect(view.clearedTenantInputs).toBe(0);
   expect(view.selectedTenant).toBe("t1");
-  expect(view.todosHtml).toBe("");
+  expect(view.todos).toEqual([]);
 });

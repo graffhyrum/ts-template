@@ -10,8 +10,8 @@ const todoSchema = type({
 });
 const todosSchema = todoSchema.array();
 
-type Tenant = typeof tenantSchema.infer;
-type Todo = typeof todoSchema.infer;
+export type Tenant = typeof tenantSchema.infer;
+export type Todo = typeof todoSchema.infer;
 
 export type Transport = (
   input: string,
@@ -19,9 +19,9 @@ export type Transport = (
 ) => Promise<Response>;
 
 export type ClientView = {
-  readonly setTenantOptionsHtml: (html: string) => void;
+  readonly setTenants: (tenants: readonly Tenant[]) => void;
   readonly setSelectedTenant: (tenantId: string) => void;
-  readonly setTodosHtml: (html: string) => void;
+  readonly setTodos: (todos: readonly Todo[]) => void;
   readonly clearNewTenantInput: () => void;
   readonly clearNewTodoInput: () => void;
 };
@@ -83,7 +83,7 @@ async function loadTenants(
   if (!response.ok) return;
   const tenants = await decodeJson(response, tenantsSchema);
   if (tenants === undefined) return;
-  view.setTenantOptionsHtml(renderTenantOptions(tenants));
+  view.setTenants(tenants);
   if (state.currentTenantId === undefined && tenants.length > 0) {
     state.currentTenantId = tenants[0]?.id;
   }
@@ -161,7 +161,7 @@ async function loadTodos(
   if (!response.ok) return;
   const todos = await decodeJson(response, todosSchema);
   if (todos === undefined) return;
-  view.setTodosHtml(renderTodos(todos));
+  view.setTodos(todos);
 }
 
 async function decodeJson<T>(
@@ -176,30 +176,4 @@ async function decodeJson<T>(
   } catch {
     return undefined;
   }
-}
-
-function renderTenantOptions(tenants: readonly Tenant[]): string {
-  return tenants
-    .map(
-      (tenant) =>
-        `<option value="${escapeHtml(tenant.id)}">${escapeHtml(tenant.name)}</option>`,
-    )
-    .join("");
-}
-
-function renderTodos(todos: readonly Todo[]): string {
-  return todos
-    .map(
-      (todo) =>
-        `<div class="todo"><input type="checkbox" data-id="${escapeHtml(todo.id)}" ${todo.done ? "checked" : ""}/><span class="${todo.done ? "done" : ""}">${escapeHtml(todo.title)}</span><button data-delete="${escapeHtml(todo.id)}">x</button></div>`,
-    )
-    .join("");
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
 }

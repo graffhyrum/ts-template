@@ -1,6 +1,8 @@
 import {
   createTodoClient,
   type ClientView,
+  type Tenant,
+  type Todo,
   type TodoClient,
 } from "./client.ts";
 
@@ -11,6 +13,13 @@ type BrowserElements = {
   readonly newTodoInput: HTMLInputElement | null;
   readonly addTodoButton: HTMLButtonElement | null;
   readonly todosContainer: HTMLDivElement | null;
+};
+
+type BrowserViewElements = {
+  readonly tenantSelect: Pick<HTMLSelectElement, "innerHTML" | "value"> | null;
+  readonly newTenantInput: Pick<HTMLInputElement, "value"> | null;
+  readonly newTodoInput: Pick<HTMLInputElement, "value"> | null;
+  readonly todosContainer: Pick<HTMLDivElement, "innerHTML"> | null;
 };
 
 if (typeof document !== "undefined") {
@@ -44,11 +53,11 @@ function queryElements(): BrowserElements {
   };
 }
 
-function createBrowserView(elements: BrowserElements): ClientView {
+export function createBrowserView(elements: BrowserViewElements): ClientView {
   return {
-    setTenantOptionsHtml: (html) => {
+    setTenants: (tenants) => {
       if (elements.tenantSelect !== null) {
-        elements.tenantSelect.innerHTML = html;
+        elements.tenantSelect.innerHTML = renderTenantOptions(tenants);
       }
     },
     setSelectedTenant: (tenantId) => {
@@ -56,9 +65,9 @@ function createBrowserView(elements: BrowserElements): ClientView {
         elements.tenantSelect.value = tenantId;
       }
     },
-    setTodosHtml: (html) => {
+    setTodos: (todos) => {
       if (elements.todosContainer !== null) {
-        elements.todosContainer.innerHTML = html;
+        elements.todosContainer.innerHTML = renderTodos(todos);
       }
     },
     clearNewTenantInput: () => {
@@ -72,6 +81,32 @@ function createBrowserView(elements: BrowserElements): ClientView {
       }
     },
   };
+}
+
+function renderTenantOptions(tenants: readonly Tenant[]): string {
+  return tenants
+    .map(
+      (tenant) =>
+        `<option value="${escapeHtml(tenant.id)}">${escapeHtml(tenant.name)}</option>`,
+    )
+    .join("");
+}
+
+function renderTodos(todos: readonly Todo[]): string {
+  return todos
+    .map(
+      (todo) =>
+        `<div class="todo"><input type="checkbox" data-id="${escapeHtml(todo.id)}" ${todo.done ? "checked" : ""}/><span class="${todo.done ? "done" : ""}">${escapeHtml(todo.title)}</span><button data-delete="${escapeHtml(todo.id)}">x</button></div>`,
+    )
+    .join("");
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
 }
 
 function wireEvents(elements: BrowserElements, client: TodoClient): void {
