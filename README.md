@@ -20,21 +20,26 @@ bun run start
 
 ```bash
 bun run vet
+bun run vet --quiet
 ```
 
-`scripts/vet.ts` runs these steps in order. A passing step prints nothing. A failing step prints `vet: step "<label>" failed` and the step's output, then exits with that step's code.
+`scripts/vet.ts` parallelizes independent checks and shows live step progress with elapsed time (in-place TTY updates, or append-only lines in non-TTY/CI environments). Pass `--quiet` or `-q` to preserve quiet mode (silent on pass, captured output on failure).
 
-| Step           | Script                   |
-| -------------- | ------------------------ |
-| fmt            | `bun run fmt:check`      |
-| audit          | `bun audit`              |
-| typecheck      | `bun run typecheck`      |
-| lint           | `bun run lint`           |
-| rule-validator | `bun run rule-validator` |
-| stepdown       | `bun run stepdown`       |
-| crap4ts        | `bun run crap4ts`        |
-| mutate4ts      | `bun run mutate4ts`      |
-| test           | `bun run test:coverage`  |
+- **Concurrent phase**: `fmt`, `audit`, `typecheck`, `lint`, `rule-validator`, `stepdown`, and `test` run in parallel; `coverage-threshold` and `crap4ts` run in parallel as soon as `test` finishes.
+- **Exclusive phase**: `mutate4ts` runs alone after all concurrent checks pass so in-place mutations to `src/store.ts` cannot race with other tools.
+
+| Step               | Script                          |
+| ------------------ | ------------------------------- |
+| fmt                | `bun run fmt:check`             |
+| audit              | `bun audit`                     |
+| typecheck          | `bun run typecheck`             |
+| lint               | `bun run lint`                  |
+| rule-validator     | `bun run rule-validator`        |
+| stepdown           | `bun run stepdown`              |
+| test               | `bun run test:coverage`         |
+| coverage-threshold | `scripts/coverage-threshold.ts` |
+| crap4ts            | `bun run crap4ts`               |
+| mutate4ts          | `bun run mutate4ts`             |
 
 `bun audit` needs network access. `bun run fmt` writes formatting. `bun run lint:fix` writes lint fixes. `fmt:check` is `bun fmt --no-script --check`. `typecheck` is `bun check`. `lint` is `bun lint --type-aware`. `test:coverage` is `scripts/coverage-threshold.ts`, which requires 100% function coverage and 100% line coverage for the files it gates.
 
