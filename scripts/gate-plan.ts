@@ -175,3 +175,7 @@ function hasDependencyCycle<TConcurrentId extends string>(
 
   return visited !== concurrentSteps.length;
 }
+
+export function nsToMs(ns: number): number {
+  return ns <= 0 ? 0 : ns / 1_000_000;
+}

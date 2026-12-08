@@ -108,35 +108,39 @@ if (import.meta.main) {
 
 async function main(): Promise<void> {
   const command = parseVetArgs(process.argv.slice(2));
-  if (command.kind === "help") {
-    process.stdout.write(VET_USAGE);
-    process.exitCode = 0;
-    return;
-  }
-  if (command.kind === "error") {
-    process.stderr.write(`${command.message}\n${VET_USAGE}`);
-    process.exitCode = 2;
-    return;
-  }
+  switch (command.kind) {
+    case "help":
+      process.stdout.write(VET_USAGE);
+      process.exitCode = 0;
+      return;
+    case "error":
+      process.stderr.write(`${command.message}\n${VET_USAGE}`);
+      process.exitCode = 2;
+      return;
+    case "run": {
+      const reporter = createReporter({
+        mode: command.quiet ? "quiet" : "auto",
+        stream: process.stderr,
+        stdout: process.stdout,
+        env: process.env,
+      });
+      const controller = new AbortController();
+      const signalGuard = attachOsSignals(controller);
 
-  const reporter = createReporter({
-    mode: command.quiet ? "quiet" : "auto",
-    stream: process.stderr,
-    stdout: process.stdout,
-    env: process.env,
-  });
-  const controller = new AbortController();
-  const signalGuard = attachOsSignals(controller);
-
-  try {
-    const outcome = await runGate(VET_STEPS, {
-      signal: controller.signal,
-      onEvent: reporter.onEvent,
-    });
-    process.exitCode = signalGuard.terminationCode() ?? outcome.exitCode;
-  } finally {
-    signalGuard.detach();
-    reporter.dispose();
+      try {
+        const outcome = await runGate(VET_STEPS, {
+          signal: controller.signal,
+          onEvent: reporter.onEvent,
+        });
+        process.exitCode = signalGuard.terminationCode() ?? outcome.exitCode;
+      } finally {
+        signalGuard.detach();
+        reporter.dispose();
+      }
+      return;
+    }
+    default:
+      return command satisfies never;
   }
 }
 

@@ -1,3 +1,4 @@
+import { type } from "arktype";
 import { startStreamCapture } from "./stream-capture.ts";
 
 export type CoverageTarget = {
@@ -86,6 +87,7 @@ export const CRAP4TS_COMMAND: CommandSpec = {
 
 const ABORT_DRAIN_TIMEOUT_MS = 250;
 const DEFAULT_KILL_TIMEOUT_MS = 3000;
+const EsrchError = type({ code: "'ESRCH'" });
 
 if (import.meta.main && process.argv[2] === "crap4ts") {
   await runCrap4tsStandalone();
@@ -223,34 +225,43 @@ function reportStandaloneFailure(
 function standaloneExitCode(
   outcome: Exclude<StepOutcome, { readonly kind: "passed" }>,
 ): number {
-  return outcome.kind === "failed" ? outcome.exitCode : 130;
+  switch (outcome.kind) {
+    case "failed":
+      return outcome.exitCode;
+    case "cancelled":
+      return 130;
+    default:
+      return outcome satisfies never;
+  }
 }
 
 function toStepOutcome(result: CaptureResult): StepOutcome {
-  if (result.kind === "aborted") {
-    return {
-      kind: "cancelled",
-      stdout: result.stdout,
-      stderr: result.stderr,
-    };
+  switch (result.kind) {
+    case "aborted":
+      return {
+        kind: "cancelled",
+        stdout: result.stdout,
+        stderr: result.stderr,
+      };
+    case "spawn-error":
+      return {
+        kind: "failed",
+        exitCode: result.exitCode,
+        stdout: "",
+        stderr: `${result.message}\n`,
+      };
+    case "exited":
+      return result.exitCode === 0
+        ? { kind: "passed" }
+        : {
+            kind: "failed",
+            exitCode: result.exitCode,
+            stdout: result.stdout,
+            stderr: result.stderr,
+          };
+    default:
+      return result satisfies never;
   }
-  if (result.kind === "spawn-error") {
-    return {
-      kind: "failed",
-      exitCode: result.exitCode,
-      stdout: "",
-      stderr: `${result.message}\n`,
-    };
-  }
-  if (result.exitCode === 0) {
-    return { kind: "passed" };
-  }
-  return {
-    kind: "failed",
-    exitCode: result.exitCode,
-    stdout: result.stdout,
-    stderr: result.stderr,
-  };
 }
 
 function signalProcessGroup(
@@ -260,22 +271,13 @@ function signalProcessGroup(
   try {
     process.kill(-proc.pid, signal);
   } catch (groupErr) {
-    if (!isEsrchError(groupErr)) throw groupErr;
+    if (EsrchError(groupErr) instanceof type.errors) throw groupErr;
     try {
       proc.kill(signal);
     } catch (procErr) {
-      if (!isEsrchError(procErr)) throw procErr;
+      if (EsrchError(procErr) instanceof type.errors) throw procErr;
     }
   }
-}
-
-function isEsrchError(err: unknown): boolean {
-  return (
-    typeof err === "object" &&
-    err !== null &&
-    "code" in err &&
-    err.code === "ESRCH"
-  );
 }
 
 function defaultAbortExitCode(signal: InterruptSignal): number {

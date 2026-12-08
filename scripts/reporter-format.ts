@@ -1,12 +1,15 @@
-import type {
-  GateOutcome,
-  StepSummary,
-  StepTerminalStatus,
+import {
+  nsToMs,
+  type GateOutcome,
+  type StepTerminalStatus,
 } from "./gate-plan.ts";
 
 export type StepStatus = "pending" | "running" | StepTerminalStatus;
 
-export type StepRowState = StepSummary & {
+export type StepRowState = {
+  readonly id: string;
+  readonly label: string;
+  readonly kind: "concurrent" | "exclusive";
   status: StepStatus;
   startedAtNs?: number;
   durationMs?: number;
@@ -98,27 +101,21 @@ function formatLiveHeader(
   return `vet: ${doneCount}/${rows.length} checks (${formatDuration(elapsedMs)})`;
 }
 
-function formatTtyRow({
-  row,
-  currentNs,
-  spinnerIndex,
-  maxWidth,
-  useColor,
-}: {
+function formatTtyRow(input: {
   readonly row: StepRowState;
   readonly currentNs: number;
   readonly spinnerIndex: number;
   readonly maxWidth: number;
   readonly useColor: boolean;
 }): string {
-  const glyph = rowGlyph(row.status, spinnerIndex);
-  const detail = rowDetail(row, currentNs);
-  const plain = `${glyph} ${row.label}  ${detail}`;
-  const clamped = clampText(plain, maxWidth);
-  if (!useColor) return clamped;
-  const color = colorForStatus(row.status);
-  if (color === undefined) return clamped;
-  return `${color}${clamped}${ANSI_RESET}`;
+  const glyph = rowGlyph(input.row.status, input.spinnerIndex);
+  const detail = rowDetail(input.row, input.currentNs);
+  const clamped = clampText(
+    `${glyph} ${input.row.label}  ${detail}`,
+    input.maxWidth,
+  );
+  if (!input.useColor) return clamped;
+  return `${colorForStatus(input.row.status)}${clamped}${ANSI_RESET}`;
 }
 
 function rowGlyph(status: StepStatus, spinnerIndex: number): string {
@@ -150,10 +147,8 @@ export function statusGlyph(status: Exclude<StepStatus, "running">): string {
       return "⊘";
     case "skipped":
       return "·";
-    default: {
-      const _exhaustive: never = status;
-      return _exhaustive;
-    }
+    default:
+      return status satisfies never;
   }
 }
 
@@ -172,7 +167,7 @@ export function formatDuration(ms: number): string {
   return `${mins}m ${secs}s`;
 }
 
-function colorForStatus(status: StepStatus): string | undefined {
+function colorForStatus(status: StepStatus): string {
   switch (status) {
     case "passed":
       return ANSI_GREEN;
@@ -185,10 +180,8 @@ function colorForStatus(status: StepStatus): string | undefined {
     case "pending":
     case "skipped":
       return ANSI_DIM;
-    default: {
-      const _exhaustive: never = status;
-      return _exhaustive;
-    }
+    default:
+      return status satisfies never;
   }
 }
 
@@ -196,8 +189,4 @@ function clampText(text: string, maxWidth: number): string {
   if (text.length <= maxWidth) return text;
   if (maxWidth <= 3) return text.slice(0, maxWidth);
   return `${text.slice(0, maxWidth - 3)}...`;
-}
-
-function nsToMs(ns: number): number {
-  return ns <= 0 ? 0 : ns / 1_000_000;
 }
