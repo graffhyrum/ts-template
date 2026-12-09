@@ -99,7 +99,7 @@ export async function checkCoverageThreshold(
   };
 }
 
-export async function listEligibleSources(): Promise<readonly string[]> {
+async function listEligibleSources(): Promise<readonly string[]> {
   const found: string[] = [];
   for await (const file of sourceMatcher.scan(".")) {
     const path = normalizePath(file);
@@ -128,7 +128,7 @@ export function evaluateCoverage(
   return [...missing, ...low];
 }
 
-export function isGatedFile(file: string): boolean {
+function isGatedFile(file: string): boolean {
   const path = normalizePath(file);
   if (excludeMatchers.some((matcher) => matcher.match(path))) return false;
   if (extraGatedFiles.has(path)) return true;
