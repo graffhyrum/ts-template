@@ -1,5 +1,9 @@
-import { runCommandStep, runCoverageTests, runCrap4ts } from "./capture.ts";
-import { checkCoverageThreshold } from "./coverage-threshold.ts";
+import { runCommandStep } from "./capture.ts";
+import {
+  checkCoverageThreshold,
+  runCoverageTests,
+  runCrap4ts,
+} from "./coverage-gate.ts";
 import type { GateStep } from "./gate-plan.ts";
 import { runGate } from "./gate-runner.ts";
 import { createReporter } from "./reporter.ts";

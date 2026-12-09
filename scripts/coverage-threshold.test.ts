@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { evaluateCoverage } from "./coverage-threshold.ts";
+import { evaluateCoverage } from "./coverage-gate.ts";
 
 test("passes when all gated sources have full LCOV coverage", () => {
   const lcov = [

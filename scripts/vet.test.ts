@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { capture, runCommandStep } from "./capture.ts";
-import { checkCoverageThreshold } from "./coverage-threshold.ts";
+import { checkCoverageThreshold } from "./coverage-gate.ts";
 import { validateStepGraph } from "./gate-plan.ts";
 import { parseVetArgs, VET_STEPS } from "./vet.ts";
 

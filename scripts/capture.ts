@@ -2,18 +2,6 @@ import { type } from "arktype";
 import type { StepOutcome } from "./step-result.ts";
 import { startStreamCapture } from "./stream-capture.ts";
 
-export type CoverageTarget = {
-  readonly lcovPath: string;
-  readonly sourceGlob: string;
-  readonly excludePatterns: readonly string[];
-  readonly extraFiles: readonly string[];
-};
-
-export type CommandSpec = {
-  readonly argv: readonly string[];
-  readonly env?: Readonly<Record<string, string | undefined>>;
-};
-
 export type InterruptSignal = "SIGINT" | "SIGTERM";
 
 export type CaptureOptions = {
@@ -45,66 +33,9 @@ export type CaptureResult =
       readonly durationMs: number;
     };
 
-export const COVERAGE_TARGET: CoverageTarget = {
-  lcovPath: "coverage/lcov.info",
-  sourceGlob: "src/**/*.ts",
-  excludePatterns: ["**/*.test.ts", "src/client-browser.ts"],
-  extraFiles: ["config.ts"],
-};
-
-export const COVERAGE_TEST_COMMAND: CommandSpec = {
-  argv: ["bun", "test", "--coverage", "--coverage-reporter=lcov"],
-  env: { AGENT: "1" },
-};
-
-export const CRAP4TS_COMMAND: CommandSpec = {
-  argv: [
-    "crap4ts",
-    "-c",
-    COVERAGE_TARGET.lcovPath,
-    "-f",
-    "lcov",
-    "--include",
-    COVERAGE_TARGET.sourceGlob,
-    "--exclude",
-    `{${COVERAGE_TARGET.excludePatterns.join(",")}}`,
-    "--quiet",
-  ],
-};
-
 const ABORT_DRAIN_TIMEOUT_MS = 250;
 const DEFAULT_KILL_TIMEOUT_MS = 3000;
 const EsrchError = type({ code: "'ESRCH'" });
-
-if (import.meta.main && process.argv[2] === "crap4ts") {
-  await runCrap4tsStandalone();
-}
-
-async function runCrap4tsStandalone(): Promise<void> {
-  const testOutcome = await runCoverageTests();
-  if (testOutcome.kind !== "passed") {
-    reportStandaloneFailure("crap4ts: coverage", testOutcome);
-    process.exit(standaloneExitCode(testOutcome));
-  }
-  const crapOutcome = await runCrap4ts();
-  if (crapOutcome.kind !== "passed") {
-    reportStandaloneFailure("crap4ts: score", crapOutcome);
-    process.exit(standaloneExitCode(crapOutcome));
-  }
-}
-
-export async function runCoverageTests(
-  signal?: AbortSignal,
-): Promise<StepOutcome> {
-  return runCommandStep(COVERAGE_TEST_COMMAND.argv, {
-    env: COVERAGE_TEST_COMMAND.env,
-    signal,
-  });
-}
-
-export async function runCrap4ts(signal?: AbortSignal): Promise<StepOutcome> {
-  return runCommandStep(CRAP4TS_COMMAND.argv, { signal });
-}
 
 export async function runCommandStep(
   argv: readonly string[],
@@ -197,29 +128,6 @@ export async function capture(
     stderr,
     durationMs,
   };
-}
-
-function reportStandaloneFailure(
-  label: string,
-  outcome: Exclude<StepOutcome, { readonly kind: "passed" }>,
-): void {
-  const exitCode = standaloneExitCode(outcome);
-  process.stderr.write(`${label} failed (exit ${exitCode})\n`);
-  if (outcome.stdout.length > 0) process.stdout.write(outcome.stdout);
-  if (outcome.stderr.length > 0) process.stderr.write(outcome.stderr);
-}
-
-function standaloneExitCode(
-  outcome: Exclude<StepOutcome, { readonly kind: "passed" }>,
-): number {
-  switch (outcome.kind) {
-    case "failed":
-      return outcome.exitCode;
-    case "cancelled":
-      return 130;
-    default:
-      return outcome satisfies never;
-  }
 }
 
 function toStepOutcome(result: CaptureResult): StepOutcome {
