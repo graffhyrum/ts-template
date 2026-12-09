@@ -216,7 +216,7 @@ export function createReporter(options: ReporterOptions = {}): Reporter {
   };
 }
 
-export function resolveDisplayMode(input: {
+function resolveDisplayMode(input: {
   readonly requested?: ReporterMode | "auto";
   readonly stream: WritableTarget;
   readonly env: Readonly<Record<string, string | undefined>>;
@@ -295,10 +295,7 @@ function formatTtyFrame(input: {
   };
 }
 
-export function formatSummaryLine(
-  outcome: GateOutcome,
-  stepCount: number,
-): string {
+function formatSummaryLine(outcome: GateOutcome, stepCount: number): string {
   let passedCount = 0;
   for (const step of outcome.steps) {
     if (step.status === "passed") passedCount += 1;
@@ -384,7 +381,7 @@ function statusGlyph(status: Exclude<StepStatus, "running">): string {
   }
 }
 
-export function formatDuration(ms: number): string {
+function formatDuration(ms: number): string {
   const clamped = Number.isFinite(ms) && ms > 0 ? ms : 0;
   const roundedMs = Math.round(clamped);
   if (roundedMs < 1000) {

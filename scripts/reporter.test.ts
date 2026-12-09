@@ -1,67 +1,23 @@
 import { expect, test } from "bun:test";
-import type { GateOutcome } from "./gate-plan.ts";
-import {
-  createReporter,
-  formatDuration,
-  formatSummaryLine,
-  resolveDisplayMode,
-  type WritableTarget,
-} from "./reporter.ts";
+import type { GateEvent, GateOutcome } from "./gate-plan.ts";
+import { createReporter, type WritableTarget } from "./reporter.ts";
 
-test("resolveDisplayMode handles explicit overrides, non-TTY, CI, TERM=dumb, and terminal height", () => {
+test("reporter chooses stream or TTY output from terminal and environment details", () => {
   expect(
-    resolveDisplayMode({
-      requested: "quiet",
-      stream: { write: () => {}, isTTY: true, rows: 40 },
-      env: {},
-      stepCount: 10,
-    }),
-  ).toBe("quiet");
-
+    captureStartedReporterOutput({ isTTY: false, rows: 40 }, {}),
+  ).toContain("vet: running 10 checks\n");
   expect(
-    resolveDisplayMode({
-      requested: "auto",
-      stream: { write: () => {}, isTTY: false, rows: 40 },
-      env: {},
-      stepCount: 10,
-    }),
-  ).toBe("stream");
-
+    captureStartedReporterOutput({ isTTY: true, rows: 40 }, { CI: "true" }),
+  ).toContain("vet: running 10 checks\n");
   expect(
-    resolveDisplayMode({
-      requested: "auto",
-      stream: { write: () => {}, isTTY: true, rows: 40 },
-      env: { CI: "true" },
-      stepCount: 10,
-    }),
-  ).toBe("stream");
-
-  expect(
-    resolveDisplayMode({
-      requested: "auto",
-      stream: { write: () => {}, isTTY: true, rows: 40 },
-      env: { TERM: "dumb" },
-      stepCount: 10,
-    }),
-  ).toBe("stream");
-
-  expect(
-    resolveDisplayMode({
-      requested: "auto",
-      stream: { write: () => {}, isTTY: true, rows: 12 },
-      env: {},
-      stepCount: 10,
-    }),
-  ).toBe("stream");
-
-  expect(
-    resolveDisplayMode({
-      requested: "auto",
-      stream: { write: () => {}, isTTY: true, rows: 13 },
-      env: {},
-      stepCount: 10,
-    }),
-  ).toBe("tty");
+    captureStartedReporterOutput({ isTTY: true, rows: 40 }, { TERM: "dumb" }),
+  ).toContain("vet: running 10 checks\n");
+  expect(captureStartedReporterOutput({ isTTY: true, rows: 12 }, {})).toContain(
+    "vet: running 10 checks\n",
+  );
+  expect(captureStartedReporterOutput({ isTTY: true, rows: 13 }, {})).toContain(
+    "\x1b[?25l",
+  );
 });
 
 test("quiet reporter emits nothing on pass and splits stdout and stderr on failure", () => {
@@ -335,6 +291,40 @@ function createMemoryStream(
   };
 }
 
+function captureStartedReporterOutput(
+  props: Parameters<typeof createMemoryStream>[0],
+  env: Readonly<Record<string, string | undefined>>,
+): string {
+  const errSink = createMemoryStream(props);
+  const reporter = createReporter({
+    mode: "auto",
+    stream: errSink.stream,
+    env,
+  });
+  reporter.onEvent({
+    type: "gate:started",
+    steps: Array.from({ length: 10 }, (_, index) => ({
+      id: `step-${index}`,
+      label: `step-${index}`,
+      kind: "concurrent" as const,
+    })),
+  });
+  reporter.dispose();
+  return errSink.text();
+}
+
+function captureSummaryOutput(
+  outcome: GateOutcome,
+  steps: Extract<GateEvent, { readonly type: "gate:started" }>["steps"],
+): string {
+  const errSink = createMemoryStream();
+  const reporter = createReporter({ mode: "stream", stream: errSink.stream });
+  reporter.onEvent({ type: "gate:started", steps });
+  reporter.onEvent({ type: "gate:finished", outcome });
+  reporter.dispose();
+  return errSink.text();
+}
+
 function failedOutcome(): GateOutcome {
   return {
     ok: false,
@@ -354,18 +344,26 @@ function failedOutcome(): GateOutcome {
   };
 }
 
-test("formatDuration formats sub-second, seconds, minutes, and non-positive values", () => {
-  expect(formatDuration(-5)).toBe("0ms");
-  expect(formatDuration(Number.NaN)).toBe("0ms");
-  expect(formatDuration(42)).toBe("42ms");
-  expect(formatDuration(999.6)).toBe("1.00s");
-  expect(formatDuration(1240)).toBe("1.24s");
-  expect(formatDuration(65_000)).toBe("1m 05s");
+test("stream reporter formats duration summaries for boundary values", () => {
+  for (const [totalDurationMs, expected] of [
+    [-5, "0ms"],
+    [Number.NaN, "0ms"],
+    [42, "42ms"],
+    [999.6, "1.00s"],
+    [1240, "1.24s"],
+    [65_000, "1m 05s"],
+  ] as const) {
+    const output = captureSummaryOutput(
+      { ok: true, exitCode: 0, totalDurationMs, steps: [] },
+      [],
+    );
+    expect(output).toContain(`vet: 0/0 checks passed (${expected})`);
+  }
 });
 
-test("formatSummaryLine formats passed, failed, and aborted outcomes", () => {
+test("stream reporter summarizes passed, failed, and aborted outcomes", () => {
   expect(
-    formatSummaryLine(
+    captureSummaryOutput(
       {
         ok: true,
         exitCode: 0,
@@ -375,12 +373,19 @@ test("formatSummaryLine formats passed, failed, and aborted outcomes", () => {
           { id: "lint", label: "lint", status: "passed", durationMs: 30 },
         ],
       },
-      2,
+      [
+        { id: "fmt", label: "fmt", kind: "concurrent" },
+        { id: "lint", label: "lint", kind: "concurrent" },
+      ],
     ),
-  ).toBe("vet: 2/2 checks passed (1.28s)");
-
+  ).toContain("vet: 2/2 checks passed (1.28s)");
   expect(
-    formatSummaryLine(
+    captureSummaryOutput(failedOutcome(), [
+      { id: "lint", label: "lint", kind: "concurrent" },
+    ]),
+  ).toContain("vet: 1 failed, 0/1 passed (10ms)");
+  expect(
+    captureSummaryOutput(
       {
         ok: false,
         reason: "aborted",
@@ -389,7 +394,10 @@ test("formatSummaryLine formats passed, failed, and aborted outcomes", () => {
         steps: [{ id: "fmt", label: "fmt", status: "passed", durationMs: 20 }],
         failures: [],
       },
-      2,
+      [
+        { id: "fmt", label: "fmt", kind: "concurrent" },
+        { id: "lint", label: "lint", kind: "concurrent" },
+      ],
     ),
-  ).toBe("vet: aborted (1/1 passed, 500ms)");
+  ).toContain("vet: aborted (1/1 passed, 500ms)");
 });
