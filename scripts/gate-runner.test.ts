@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { StepOutcome } from "./capture.ts";
+import type { StepOutcome } from "./step-result.ts";
 import type { GateEvent, GateStep } from "./gate-plan.ts";
 import { runGate } from "./gate-runner.ts";
 

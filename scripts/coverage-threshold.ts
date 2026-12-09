@@ -1,8 +1,5 @@
-import {
-  COVERAGE_TARGET,
-  runCoverageTests,
-  type StepOutcome,
-} from "./capture.ts";
+import { COVERAGE_TARGET, runCoverageTests } from "./capture.ts";
+import type { StepOutcome } from "./step-result.ts";
 
 const FUNCTION_THRESHOLD = 100;
 const LINE_THRESHOLD = 100;

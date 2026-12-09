@@ -1,4 +1,5 @@
 import { type } from "arktype";
+import type { StepOutcome } from "./step-result.ts";
 import { startStreamCapture } from "./stream-capture.ts";
 
 export type CoverageTarget = {
@@ -42,20 +43,6 @@ export type CaptureResult =
       readonly exitCode: 127;
       readonly message: string;
       readonly durationMs: number;
-    };
-
-export type StepOutcome =
-  | { readonly kind: "passed" }
-  | {
-      readonly kind: "failed";
-      readonly exitCode: number;
-      readonly stdout: string;
-      readonly stderr: string;
-    }
-  | {
-      readonly kind: "cancelled";
-      readonly stdout: string;
-      readonly stderr: string;
     };
 
 export const COVERAGE_TARGET: CoverageTarget = {

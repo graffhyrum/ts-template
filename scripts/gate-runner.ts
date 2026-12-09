@@ -1,15 +1,20 @@
-import type { StepOutcome } from "./capture.ts";
 import {
   nsToMs,
   validateStepGraph,
   type ConcurrentStep,
   type ExclusiveStep,
-  type FailedStep,
   type GateEvent,
   type GateOutcome,
   type GateStep,
-  type StepReport,
 } from "./gate-plan.ts";
+import {
+  toFailedStep,
+  toStepReport,
+  type FailedStep,
+  type StepOutcome,
+  type StepReport,
+  type StepResult,
+} from "./step-result.ts";
 
 export type RunGateOptions = {
   readonly signal?: AbortSignal;
@@ -23,18 +28,6 @@ type PhaseContext = {
   readonly emit: (event: GateEvent) => void;
   readonly reportsById: Map<string, StepReport>;
   readonly failures: FailedStep[];
-};
-
-type ExecutedStepReport = {
-  readonly id: string;
-  readonly label: string;
-  readonly status: "passed" | "failed" | "cancelled";
-  readonly durationMs: number;
-};
-
-type StepExecutionResult = {
-  readonly report: ExecutedStepReport;
-  readonly failure?: FailedStep;
 };
 
 export async function runGate<
@@ -140,11 +133,11 @@ async function runConcurrentPhase<TConcurrentId extends string>(
 
       const task = runSingleStep(step, phaseController.signal, ctx.nowNs)
         .then((result) => {
-          recordStepResult(ctx, step, result);
-          if (result.failure !== undefined) {
+          recordStepResult(ctx, result);
+          if (result.status === "failed") {
             stopScheduling = true;
             phaseController.abort();
-          } else if (result.report.status === "passed") {
+          } else if (result.status === "passed") {
             completed.add(step.id);
             scheduleReady();
           } else {
@@ -188,8 +181,8 @@ async function runExclusivePhase<TExclusiveId extends string>(
     });
 
     const result = await runSingleStep(step, signal, ctx.nowNs);
-    recordStepResult(ctx, step, result);
-    if (result.failure !== undefined || result.report.status !== "passed") {
+    recordStepResult(ctx, result);
+    if (result.status !== "passed") {
       halted = true;
     }
   }
@@ -199,7 +192,7 @@ async function runSingleStep(
   step: GateStep,
   signal: AbortSignal,
   nowNs: () => number,
-): Promise<StepExecutionResult> {
+): Promise<StepResult> {
   const startNs = nowNs();
   let outcome: StepOutcome;
   try {
@@ -216,59 +209,41 @@ async function runSingleStep(
 
   switch (outcome.kind) {
     case "passed":
-      return {
-        report: {
-          id: step.id,
-          label: step.label,
-          status: "passed",
-          durationMs,
-        },
-      };
+      return { id: step.id, label: step.label, status: "passed", durationMs };
     case "cancelled":
       return {
-        report: {
-          id: step.id,
-          label: step.label,
-          status: "cancelled",
-          durationMs,
-        },
+        id: step.id,
+        label: step.label,
+        status: "cancelled",
+        durationMs,
       };
     case "failed":
       return {
-        report: {
-          id: step.id,
-          label: step.label,
-          status: "failed",
-          durationMs,
-        },
-        failure: {
-          id: step.id,
-          label: step.label,
-          exitCode: outcome.exitCode,
-          stdout: outcome.stdout,
-          stderr: outcome.stderr,
-        },
+        id: step.id,
+        label: step.label,
+        status: "failed",
+        durationMs,
+        exitCode: outcome.exitCode,
+        stdout: outcome.stdout,
+        stderr: outcome.stderr,
       };
     default:
       return outcome satisfies never;
   }
 }
 
-function recordStepResult(
-  ctx: PhaseContext,
-  step: GateStep,
-  result: StepExecutionResult,
-): void {
-  ctx.reportsById.set(step.id, result.report);
+function recordStepResult(ctx: PhaseContext, result: StepResult): void {
+  ctx.reportsById.set(result.id, toStepReport(result));
   ctx.emit({
     type: "step:finished",
-    id: step.id,
-    label: step.label,
-    status: result.report.status,
-    durationMs: result.report.durationMs,
+    id: result.id,
+    label: result.label,
+    status: result.status,
+    durationMs: result.durationMs,
   });
-  if (result.failure !== undefined) {
-    ctx.failures.push(result.failure);
+  const failure = toFailedStep(result);
+  if (failure !== undefined) {
+    ctx.failures.push(failure);
   }
 }
 

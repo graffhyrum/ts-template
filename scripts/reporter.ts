@@ -5,8 +5,8 @@ import {
   formatTtyFrame,
   nextSpinnerIndex,
   statusGlyph,
-  type StepRowState,
 } from "./reporter-format.ts";
+import type { StepRowState } from "./step-result.ts";
 
 export type ReporterMode = "quiet" | "tty" | "stream";
 

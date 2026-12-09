@@ -1,4 +1,11 @@
-import type { StepOutcome } from "./capture.ts";
+import type {
+  FailedStep,
+  StepIdentity,
+  StepOutcome,
+  StepReport,
+  StepSummary,
+  StepTerminalStatus,
+} from "./step-result.ts";
 
 export type StepAction = (signal: AbortSignal) => Promise<StepOutcome>;
 
@@ -21,21 +28,6 @@ export type GateStep<
   TConcurrentId extends string = string,
   TExclusiveId extends string = string,
 > = ConcurrentStep<TConcurrentId> | ExclusiveStep<TExclusiveId>;
-
-export type StepSummary = Pick<GateStep, "id" | "label" | "kind">;
-
-export type StepTerminalStatus = StepOutcome["kind"] | "skipped";
-
-export type StepReport = Pick<StepSummary, "id" | "label"> & {
-  readonly status: StepTerminalStatus;
-  readonly durationMs: number;
-};
-
-export type FailedStep = Pick<StepSummary, "id" | "label"> &
-  Pick<
-    Extract<StepOutcome, { readonly kind: "failed" }>,
-    "exitCode" | "stdout" | "stderr"
-  >;
 
 type GateFailureBase = {
   readonly ok: false;
@@ -61,8 +53,6 @@ export type GateOutcome =
       readonly reason: "invalid-plan";
       readonly planError: string;
     });
-
-type StepIdentity = Pick<StepSummary, "id" | "label">;
 
 export type GateEvent =
   | { readonly type: "gate:started"; readonly steps: readonly StepSummary[] }

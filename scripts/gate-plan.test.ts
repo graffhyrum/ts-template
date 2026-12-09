@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { StepOutcome } from "./capture.ts";
+import type { StepOutcome } from "./step-result.ts";
 import { validateStepGraph, type GateStep } from "./gate-plan.ts";
 
 test("validateStepGraph rejects empty, duplicate, unknown, non-concurrent, and cyclic plans", () => {

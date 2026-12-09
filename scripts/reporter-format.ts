@@ -1,19 +1,5 @@
-import {
-  nsToMs,
-  type GateOutcome,
-  type StepTerminalStatus,
-} from "./gate-plan.ts";
-
-export type StepStatus = "pending" | "running" | StepTerminalStatus;
-
-export type StepRowState = {
-  readonly id: string;
-  readonly label: string;
-  readonly kind: "concurrent" | "exclusive";
-  status: StepStatus;
-  startedAtNs?: number;
-  durationMs?: number;
-};
+import { nsToMs, type GateOutcome } from "./gate-plan.ts";
+import type { StepRowState, StepStatus } from "./step-result.ts";
 
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const ANSI_RESET = "\x1b[0m";
