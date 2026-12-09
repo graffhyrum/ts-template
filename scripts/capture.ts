@@ -1,8 +1,11 @@
 import { type } from "arktype";
+import {
+  EXIT_CODES,
+  signalExitCode,
+  type InterruptSignal,
+} from "./exit-status.ts";
 import type { StepOutcome } from "./step-result.ts";
 import { startStreamCapture } from "./stream-capture.ts";
-
-export type InterruptSignal = "SIGINT" | "SIGTERM";
 
 export type CaptureOptions = {
   readonly env?: Readonly<Record<string, string | undefined>>;
@@ -28,7 +31,7 @@ export type CaptureResult =
     }
   | {
       readonly kind: "spawn-error";
-      readonly exitCode: 127;
+      readonly exitCode: typeof EXIT_CODES.spawnError;
       readonly message: string;
       readonly durationMs: number;
     };
@@ -53,7 +56,7 @@ export async function capture(
   if (options.signal?.aborted) {
     return {
       kind: "aborted",
-      exitCode: defaultAbortExitCode(interruptSignal),
+      exitCode: signalExitCode(interruptSignal),
       stdout: "",
       stderr: "",
       durationMs: 0,
@@ -72,7 +75,7 @@ export async function capture(
   } catch (err) {
     return {
       kind: "spawn-error",
-      exitCode: 127,
+      exitCode: EXIT_CODES.spawnError,
       message: err instanceof Error ? err.message : String(err),
       durationMs: elapsedMs(startNs),
     };
@@ -173,10 +176,6 @@ function signalProcessGroup(
       if (EsrchError(procErr) instanceof type.errors) throw procErr;
     }
   }
-}
-
-function defaultAbortExitCode(signal: InterruptSignal): number {
-  return signal === "SIGINT" ? 130 : 143;
 }
 
 function buildSpawnEnv(

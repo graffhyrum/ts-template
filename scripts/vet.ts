@@ -4,6 +4,7 @@ import {
   runCoverageTests,
   runCrap4ts,
 } from "./coverage-gate.ts";
+import { EXIT_CODES, signalExitCode } from "./exit-status.ts";
 import type { GateStep } from "./gate-plan.ts";
 import { runGate } from "./gate-runner.ts";
 import { createReporter } from "./reporter.ts";
@@ -115,11 +116,11 @@ async function main(): Promise<void> {
   switch (command.kind) {
     case "help":
       process.stdout.write(VET_USAGE);
-      process.exitCode = 0;
+      process.exitCode = EXIT_CODES.ok;
       return;
     case "error":
       process.stderr.write(`${command.message}\n${VET_USAGE}`);
-      process.exitCode = 2;
+      process.exitCode = EXIT_CODES.invalidPlan;
       return;
     case "run": {
       const reporter = createReporter({
@@ -173,8 +174,8 @@ function attachOsSignals(controller: AbortController): {
     code = exitCode;
     controller.abort();
   };
-  const onSigint = handleSignal(130);
-  const onSigterm = handleSignal(143);
+  const onSigint = handleSignal(signalExitCode("SIGINT"));
+  const onSigterm = handleSignal(signalExitCode("SIGTERM"));
   process.on("SIGINT", onSigint);
   process.on("SIGTERM", onSigterm);
 

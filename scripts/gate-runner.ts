@@ -1,3 +1,4 @@
+import { EXIT_CODES } from "./exit-status.ts";
 import {
   nsToMs,
   validateStepGraph,
@@ -45,7 +46,7 @@ export async function runGate<
     const invalidOutcome: GateOutcome = {
       ok: false,
       reason: "invalid-plan",
-      exitCode: 2,
+      exitCode: EXIT_CODES.invalidPlan,
       totalDurationMs: 0,
       steps: [],
       failures: [],
@@ -200,7 +201,7 @@ async function runSingleStep(
   } catch (err) {
     outcome = {
       kind: "failed",
-      exitCode: 1,
+      exitCode: EXIT_CODES.unexpectedError,
       stdout: "",
       stderr: `${err instanceof Error ? err.message : String(err)}\n`,
     };
@@ -290,7 +291,7 @@ function buildGateOutcome(input: {
     return {
       ok: false,
       reason: "aborted",
-      exitCode: 130,
+      exitCode: EXIT_CODES.aborted,
       totalDurationMs: input.totalDurationMs,
       steps: input.steps,
       failures: input.failures,
