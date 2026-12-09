@@ -14,6 +14,7 @@ export type ConcurrentVetStepId =
   | "audit"
   | "typecheck"
   | "lint"
+  | "lint:boundaries"
   | "rule-validator"
   | "stepdown"
   | "test"
@@ -57,6 +58,14 @@ export const VET_STEPS = [
     label: "lint",
     after: [],
     run: (signal) => runCommandStep(["bun", "run", "lint"], { signal }),
+  },
+  {
+    kind: "concurrent",
+    id: "lint:boundaries",
+    label: "lint:boundaries",
+    after: [],
+    run: (signal) =>
+      runCommandStep(["bun", "run", "lint:boundaries"], { signal }),
   },
   {
     kind: "concurrent",
