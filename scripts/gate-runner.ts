@@ -1,6 +1,5 @@
 import { EXIT_CODES } from "./exit-status.ts";
 import {
-  nsToMs,
   validateStepGraph,
   type ConcurrentStep,
   type ExclusiveStep,
@@ -336,6 +335,10 @@ function isExclusiveStep<
 
 function defaultNowNs(): number {
   return Bun.nanoseconds();
+}
+
+function nsToMs(ns: number): number {
+  return ns <= 0 ? 0 : ns / 1_000_000;
 }
 
 function noopEvent(): void {}

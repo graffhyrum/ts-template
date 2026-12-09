@@ -1,4 +1,4 @@
-import { nsToMs, type GateEvent, type GateOutcome } from "./gate-plan.ts";
+import type { GateEvent, GateOutcome } from "./gate-plan.ts";
 import type { StepRowState, StepStatus } from "./step-result.ts";
 
 export type ReporterMode = "quiet" | "tty" | "stream";
@@ -421,4 +421,8 @@ function clampText(text: string, maxWidth: number): string {
   if (text.length <= maxWidth) return text;
   if (maxWidth <= 3) return text.slice(0, maxWidth);
   return `${text.slice(0, maxWidth - 3)}...`;
+}
+
+function nsToMs(ns: number): number {
+  return ns <= 0 ? 0 : ns / 1_000_000;
 }
