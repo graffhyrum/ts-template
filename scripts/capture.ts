@@ -88,8 +88,8 @@ export async function capture(
 
   let wasAborted = false;
   let killTimer: ReturnType<typeof setTimeout> | undefined;
-  const stdoutCapture = startStreamCapture(proc.stdout, () => wasAborted);
-  const stderrCapture = startStreamCapture(proc.stderr, () => wasAborted);
+  const stdoutCapture = startStreamCapture(proc.stdout);
+  const stderrCapture = startStreamCapture(proc.stderr);
 
   const onAbort = () => {
     wasAborted = true;
@@ -108,10 +108,16 @@ export async function capture(
 
   // Bounded post-exit drain prevents leaked grandchild FDs from hanging an aborted step.
   const drainTimeoutMs = wasAborted ? ABORT_DRAIN_TIMEOUT_MS : null;
-  const [stdout, stderr] = await Promise.all([
+  const [stdoutResult, stderrResult] = await Promise.all([
     stdoutCapture.wait(drainTimeoutMs),
     stderrCapture.wait(drainTimeoutMs),
   ]);
+  if (!wasAborted) {
+    if (!stdoutResult.ok) throw stdoutResult.error;
+    if (!stderrResult.ok) throw stderrResult.error;
+  }
+  const stdout = stdoutResult.text;
+  const stderr = stderrResult.text;
   const durationMs = elapsedMs(startNs);
 
   if (wasAborted) {
