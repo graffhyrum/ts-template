@@ -40,7 +40,7 @@ function handleRequest(
       const todo = yield* store.createTodo(body?.tenantId, body?.title);
       return jsonResponse(201, todo);
     }
-    const todoMatch = path.match(/^\/api\/todos\/([^/]+)$/);
+    const todoMatch = new RegExp(/^\/api\/todos\/([^/]+)$/).exec(path);
     if (todoMatch !== null) {
       const id = todoMatch[1];
       if (method === "PATCH") {
