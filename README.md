@@ -41,11 +41,11 @@ bun run vet --quiet
 | crap4ts            | `bun run crap4ts`               |
 | mutate4ts          | `bun run mutate4ts`             |
 
-`bun audit` needs network access. `bun run fmt` writes formatting. `bun run lint:fix` writes lint fixes. `fmt:check` is `bun fmt --no-script --check`. `typecheck` is `bun check`. `lint` is `bun lint --type-aware`. `test:coverage` is `scripts/coverage-threshold.ts`, which requires 100% function coverage and 100% line coverage for the files it gates.
+`bun audit` needs network access. `bun run fmt` writes formatting. `bun run lint:fix` writes lint fixes. `fmt:check` is `bun fmt --no-script --check`. `typecheck` is `bun check`. `lint` is `oxlint --type-aware`. `test:coverage` is `scripts/coverage-threshold.ts`, which requires 100% function coverage and 100% line coverage for the files it gates.
 
 The version of each workspace package is the `version` field in that package.
 
-This directory has no `prepare` script and no `.husky` directory. Run `bun run vet` yourself before you commit. [`.github/workflows/ci.yml`](.github/workflows/ci.yml) in this template runs `bun install --frozen-lockfile` and `bun run vet` on a pull request and on a push to `main`. In the `ts-quality` checkout, GitHub Actions runs [the repository root workflow](../../.github/workflows/ci.yml). The comment in that file says package `.github` workflows are imported history and never execute in this repository.
+`bun install` runs `prepare`, which sets `git config core.hooksPath .githooks` when `.git` is present. `.githooks/pre-commit` checks staged files (format, `oxlint --type-aware`, `stepdown-rule`, and `rule-validator`) and refuses a staged path that also has unstaged edits. `.githooks/pre-push` and `.githooks/pre-merge-commit` run `bun run vet`. `.cursor/hooks.json` runs `bun run vet --quiet` when an agent stops. This template has no pull request CI workflow. [`.github/workflows/publish.yml`](.github/workflows/publish.yml) is the `v*` release workflow: it runs vet, then `npm publish --provenance --access public`, then `gh release create`.
 
 ## Commands
 
@@ -57,7 +57,7 @@ This directory has no `prepare` script and no `.husky` directory. Run `bun run v
 | `bun run test`          | `bun test`                                            |
 | `bun run test:coverage` | `bun scripts/coverage-threshold.ts`                   |
 | `bun run typecheck`     | `bun check`                                           |
-| `bun run lint`          | `bun lint --type-aware`                               |
+| `bun run lint`          | `oxlint --type-aware`                                 |
 | `bun run fmt`           | `bun fmt --no-script`                                 |
 | `bun run vet`           | `bun scripts/vet.ts`                                  |
 

@@ -202,8 +202,8 @@ export function createReporter(options: ReporterOptions = {}): Reporter {
           return;
 
         default: {
-          const _exhaustive: never = event;
-          void _exhaustive;
+          const unreachable: never = event;
+          return unreachable;
         }
       }
     },
