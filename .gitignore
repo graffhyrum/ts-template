@@ -32,6 +32,7 @@ package-lock.json
 
 # debug
 npm-debug.log*
+.vet-metrics.jsonl
 yarn-debug.log*
 yarn-error.log*
 .terminal-output.json
