@@ -52,7 +52,7 @@ test("runPreCommit exits 0 and skips checks when file-selector selects nothing",
   });
 });
 
-test("runPreCommit runs fmt, oxlint, stepdown, and rule-validator on staged files", async () => {
+test("runPreCommit runs fmt, lint, and stepdown on staged files", async () => {
   const harness = createHarness([
     {
       match: (argv) => argv[0] === "git",
@@ -62,10 +62,15 @@ test("runPreCommit runs fmt, oxlint, stepdown, and rule-validator on staged file
       match: (argv) => argv[0] === "file-selector",
       result: output(0, "src/store.ts\ndocs/note.md\n"),
     },
-    { match: (argv) => argv[0] === "bun", result: output(0, "") },
-    { match: (argv) => argv[0] === "oxlint", result: output(0, "") },
+    {
+      match: (argv) => argv[0] === "bun" && argv[1] === "fmt",
+      result: output(0, ""),
+    },
+    {
+      match: (argv) => argv[0] === "bun" && argv[1] === "lint",
+      result: output(0, ""),
+    },
     { match: (argv) => argv[0] === "stepdown-rule", result: output(0, "") },
-    { match: (argv) => argv[0] === "rule-validator", result: output(0, "") },
   ]);
   const code = await runPreCommit(harness.deps);
   expect(code).toBe(0);
@@ -77,15 +82,15 @@ test("runPreCommit runs fmt, oxlint, stepdown, and rule-validator on staged file
     "src/store.ts",
     "docs/note.md",
   ]);
-  expect(harness.calls[3]).toEqual(["oxlint", "--type-aware", "src/store.ts"]);
+  expect(harness.calls[3]).toEqual([
+    "bun",
+    "lint",
+    "--no-script",
+    "src/store.ts",
+  ]);
   expect(harness.calls[4]).toEqual([
     "stepdown-rule",
     "analyze",
-    "--files",
-    "src/store.ts",
-  ]);
-  expect(harness.calls[5]).toEqual([
-    "rule-validator",
     "--files",
     "src/store.ts",
   ]);
@@ -106,10 +111,15 @@ test("runPreCommit does not pass files bun fmt cannot parse", async () => {
       match: (argv) => argv[0] === "file-selector",
       result: output(0, "bun.lock\n.gitignore\nsrc/store.ts\n"),
     },
-    { match: (argv) => argv[0] === "bun", result: output(0, "") },
-    { match: (argv) => argv[0] === "oxlint", result: output(0, "") },
+    {
+      match: (argv) => argv[0] === "bun" && argv[1] === "fmt",
+      result: output(0, ""),
+    },
+    {
+      match: (argv) => argv[0] === "bun" && argv[1] === "lint",
+      result: output(0, ""),
+    },
     { match: (argv) => argv[0] === "stepdown-rule", result: output(0, "") },
-    { match: (argv) => argv[0] === "rule-validator", result: output(0, "") },
   ]);
   expect(await runPreCommit(harness.deps)).toBe(0);
   expect(harness.calls[2]).toEqual([
@@ -131,9 +141,12 @@ test("runPreCommit stops at the first failing check and records that step", asyn
       match: (argv) => argv[0] === "file-selector",
       result: output(0, "src/store.ts\n"),
     },
-    { match: (argv) => argv[0] === "bun", result: output(0, "") },
     {
-      match: (argv) => argv[0] === "oxlint",
+      match: (argv) => argv[0] === "bun" && argv[1] === "fmt",
+      result: output(0, ""),
+    },
+    {
+      match: (argv) => argv[0] === "bun" && argv[1] === "lint",
       result: output(1, "", "lint failed\n"),
     },
   ]);
@@ -144,7 +157,7 @@ test("runPreCommit stops at the first failing check and records that step", asyn
     "git",
     "file-selector",
     "bun",
-    "oxlint",
+    "bun",
   ]);
   expect(harness.records[0]).toMatchObject({
     failedStep: "lint",

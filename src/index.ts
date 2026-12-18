@@ -3,6 +3,9 @@ import { createStore } from "./store.ts";
 import { CONFIG } from "../config.ts";
 import { createApiHandler } from "./routes.ts";
 
+// prettier-ignore
+if (import.meta.main) console.log(`Todo app listening on http://localhost:${startServer().port}`);
+
 function startServer(
   port = CONFIG.port,
   store = createStore(),
@@ -16,8 +19,5 @@ function startServer(
     },
   });
 }
-
-// prettier-ignore
-if (import.meta.main) console.log(`Todo app listening on http://localhost:${startServer().port}`);
 
 export { startServer };

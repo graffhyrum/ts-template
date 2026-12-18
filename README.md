@@ -25,7 +25,7 @@ bun run vet --quiet
 
 `scripts/vet.ts` parallelizes independent checks and shows live step progress with elapsed time (in-place TTY updates, or append-only lines in non-TTY/CI environments). Pass `--quiet` or `-q` to preserve quiet mode (silent on pass, captured output on failure).
 
-- **Concurrent phase**: `fmt`, `audit`, `typecheck`, `lint`, `rule-validator`, `stepdown`, and `test` run in parallel; `coverage-threshold` and `crap4ts` run in parallel as soon as `test` finishes.
+- **Concurrent phase**: `fmt`, `audit`, `typecheck`, `lint`, `stepdown`, and `test` run in parallel; `coverage-threshold` and `crap4ts` run in parallel as soon as `test` finishes.
 - **Exclusive phase**: `mutate4ts` runs alone after all concurrent checks pass so in-place mutations to `src/store.ts` cannot race with other tools.
 
 | Step               | Script                          |
@@ -34,18 +34,17 @@ bun run vet --quiet
 | audit              | `bun audit`                     |
 | typecheck          | `bun run typecheck`             |
 | lint               | `bun run lint`                  |
-| rule-validator     | `bun run rule-validator`        |
 | stepdown           | `bun run stepdown`              |
 | test               | `bun run test:coverage`         |
 | coverage-threshold | `scripts/coverage-threshold.ts` |
 | crap4ts            | `bun run crap4ts`               |
 | mutate4ts          | `bun run mutate4ts`             |
 
-`bun audit` needs network access. `bun run fmt` writes formatting. `bun run lint:fix` writes lint fixes. `fmt:check` is `bun fmt --no-script --check`. `typecheck` is `bun check`. `lint` is `oxlint --type-aware`. `test:coverage` is `scripts/coverage-threshold.ts`, which requires 100% function coverage and 100% line coverage for the files it gates.
+`bun audit` needs network access. `bun run fmt` writes formatting. `bun run lint:fix` writes lint fixes. `fmt:check` is `bun fmt --no-script --check`. `typecheck` is `bun check`. `lint` is `bun lint`. Its `.oxlintrc.json` extends the local rule pack and sets `typeAware` and `denyWarnings` in `options`, so the custom rules run with the native oxlint rules. `test:coverage` is `scripts/coverage-threshold.ts`, which requires 100% function coverage and 100% line coverage for the files it gates.
 
 The version of each workspace package is the `version` field in that package.
 
-`bun install` runs `prepare`, which sets `git config core.hooksPath .githooks` when `.git` is present. `.githooks/pre-commit` checks staged files (format, `oxlint --type-aware`, `stepdown-rule`, and `rule-validator`) and refuses a staged path that also has unstaged edits. `.githooks/pre-push` and `.githooks/pre-merge-commit` run `bun run vet`. `.cursor/hooks.json` runs `bun run vet --quiet` when an agent stops. This template has no pull request CI workflow. [`.github/workflows/publish.yml`](.github/workflows/publish.yml) is the `v*` release workflow: it runs vet, then `npm publish --provenance --access public`, then `gh release create`.
+`bun install` runs `prepare`, which sets `git config core.hooksPath .githooks` when `.git` is present. `.githooks/pre-commit` checks staged files (format, `bun lint --no-script`, and `stepdown-rule`) and refuses a staged path that also has unstaged edits. `.githooks/pre-push` and `.githooks/pre-merge-commit` run `bun run vet`. `.cursor/hooks.json` runs `bun run vet --quiet` when an agent stops. This template has no pull request CI workflow. [`.github/workflows/publish.yml`](.github/workflows/publish.yml) is the `v*` release workflow: it runs vet, then `npm publish --provenance --access public`, then `gh release create`.
 
 ## Commands
 
@@ -57,7 +56,7 @@ The version of each workspace package is the `version` field in that package.
 | `bun run test`          | `bun test`                                            |
 | `bun run test:coverage` | `bun scripts/coverage-threshold.ts`                   |
 | `bun run typecheck`     | `bun check`                                           |
-| `bun run lint`          | `oxlint --type-aware`                                 |
+| `bun run lint`          | `bun lint`                                            |
 | `bun run fmt`           | `bun fmt --no-script`                                 |
 | `bun run vet`           | `bun scripts/vet.ts`                                  |
 

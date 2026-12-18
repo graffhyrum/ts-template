@@ -25,7 +25,6 @@ test("VET_STEPS defines a valid DAG with expected dependencies and exclusive mut
     "typecheck",
     "lint",
     "lint:boundaries",
-    "rule-validator",
     "stepdown",
     "test",
     "coverage-threshold",

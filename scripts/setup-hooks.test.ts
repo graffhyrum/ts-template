@@ -52,7 +52,7 @@ test("setupHooks returns the git config failure and writes stderr", async () => 
 });
 
 test("gitDirExists accepts a directory or a gitdir file and rejects a missing path", async () => {
-  expect(await gitDirExists(".git")).toBe(true);
+  expect(await gitDirExists(".")).toBe(true);
   expect(await gitDirExists(`/tmp/missing-git-${Bun.randomUUIDv7()}`)).toBe(
     false,
   );

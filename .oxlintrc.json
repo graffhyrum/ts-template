@@ -1,5 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "extends": ["./node_modules/@graffhyrum/rule-validator/lint/.oxlintrc.json"],
   "plugins": ["typescript", "unicorn", "oxc"],
   "categories": {
     "correctness": "error"
@@ -7,5 +8,9 @@
   "rules": {},
   "env": {
     "builtin": true
+  },
+  "options": {
+    "typeAware": true,
+    "denyWarnings": true
   }
 }

@@ -113,13 +113,6 @@ async function runChecks(
   const sources = tsPaths(code);
   const stepdown = await runCodeStep(deps, "stepdown", sources, stepdownArgv);
   if (stepdown !== undefined) return withCount(stepdown, files.length);
-  const rules = await runCodeStep(
-    deps,
-    "rule-validator",
-    code,
-    ruleValidatorArgv,
-  );
-  if (rules !== undefined) return withCount(rules, files.length);
   return { exitCode: 0, failedStep: null, fileCount: files.length };
 }
 async function runCodeStep(
@@ -226,15 +219,11 @@ function fmtArgv(files: readonly string[]): string[] {
   return ["bun", "fmt", "--no-script", "--check", ...files];
 }
 function lintArgv(files: readonly string[]): string[] {
-  return ["oxlint", "--type-aware", ...files];
+  return ["bun", "lint", "--no-script", ...files];
 }
 function stepdownArgv(files: readonly string[]): string[] {
   return ["stepdown-rule", "analyze", ...filesFlag(files)];
 }
-function ruleValidatorArgv(files: readonly string[]): string[] {
-  return ["rule-validator", ...filesFlag(files)];
-}
-
 function filesFlag(files: readonly string[]): string[] {
   const argv: string[] = [];
   for (const file of files) {

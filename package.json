@@ -17,10 +17,9 @@
     "typecheck": "bun check",
     "fmt": "bun fmt --no-script",
     "fmt:check": "bun fmt --no-script --check",
-    "lint": "oxlint --type-aware",
+    "lint": "bun lint",
     "lint:boundaries": "depcruise src/packages",
-    "lint:fix": "oxlint --fix --type-aware",
-    "rule-validator": "rule-validator",
+    "lint:fix": "bun lint --no-script --fix",
     "stepdown": "stepdown-rule \"src/**/*.ts\" \"scripts/**/*.ts\" \"config.ts\"",
     "stepdown:fix": "stepdown-rule fix \"src/**/*.ts\" \"scripts/**/*.ts\" \"config.ts\"",
     "crap4ts": "bun scripts/crap4ts.ts",
@@ -32,22 +31,22 @@
   },
   "dependencies": {
     "@arkenv/core": "^1.0.0-rc.4",
-    "arktype": "^2.2.10",
+    "arktype": "^3.0.11",
     "effect": "4.2.1"
   },
   "devDependencies": {
-    "@changesets/cli": "^3.1.0",
-    "@graffhyrum/crap4ts": "^2.2.0",
-    "@graffhyrum/deslop-please-ts": "^0.4.0",
-    "@graffhyrum/file-selector": "^0.2.0",
-    "@graffhyrum/mutate4ts": "^3.1.1",
-    "@graffhyrum/rule-validator": "^1.4.0",
-    "@graffhyrum/stepdown-rule": "^0.6.0",
+    "@changesets/cli": "^3.2.0",
+    "@graffhyrum/crap4ts": "^2.2.1",
+    "@graffhyrum/deslop-please-ts": "^1.0.0",
+    "@graffhyrum/file-selector": "^1.0.0",
+    "@graffhyrum/mutate4ts": "^3.2.0",
+    "@graffhyrum/rule-validator": "^2.1.0",
+    "@graffhyrum/stepdown-rule": "^1.1.0",
     "@total-typescript/ts-reset": "^0.6.1",
     "@types/bun": "^1.4.5",
     "dependency-cruiser": "^18.9.1",
-    "oxlint": "^1.97.0",
-    "oxlint-tsgolint": "^7.0.2009"
+    "oxlint": "^1.98.0",
+    "oxlint-tsgolint": "^7.1.2000"
   },
   "devEngines": {
     "bun": "1.4.5"

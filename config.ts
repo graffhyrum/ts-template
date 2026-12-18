@@ -11,6 +11,8 @@ export type Config = {
   readonly port: number;
 };
 
+export const CONFIG: Config = loadConfig();
+
 export function loadConfig(
   env: Record<string, string | undefined> = process.env,
 ): Config {
@@ -30,5 +32,3 @@ export function loadConfig(
     port: parsed.PORT,
   };
 }
-
-export const CONFIG: Config = loadConfig();

@@ -280,7 +280,7 @@ test("reports transport rejection through the Effect error channel", async () =>
   const error = await Effect.runPromise(Effect.flip(client.loadTenants()));
 
   expect(error._tag).toBe("TransportError");
-  expect(error.cause).toBeInstanceOf(Error);
+  expect(error.cause).toMatchObject({ message: "offline" });
 });
 
 for (const { name, method, run } of delayedMutationCases) {

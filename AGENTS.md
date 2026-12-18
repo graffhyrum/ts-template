@@ -9,9 +9,9 @@ Packages are deep modules: see [src/packages/README.md](./src/packages/README.md
 - `bun run test` - Run all tests
 - `bun run test <pattern>` - Run specific tests matching pattern
 - `bun run typecheck` - Type-check with `bun check`
-- `bun run lint` - Lint with oxlint (type-aware)
+- `bun run lint` - Lint with oxlint (type-aware) and the local rule pack
 - `bun run fmt` - Format with `bun fmt`
-- `bun run vet` - Parallel visual quality gate (`--quiet` / `-q` for silent-on-pass). Concurrent: fmt, audit, typecheck, lint, rule-validator, stepdown, test -> coverage-threshold + crap4ts; exclusive tail: mutate4ts
+- `bun run vet` - Parallel visual quality gate (`--quiet` / `-q` for silent-on-pass). Concurrent: fmt, audit, typecheck, lint, stepdown, test -> coverage-threshold + crap4ts; exclusive tail: mutate4ts
 - Quality gates are front-loaded: `.cursor/hooks.json` runs `bun run vet --quiet` on agent stop; `pre-commit` checks staged files; `pre-push` and `pre-merge-commit` run the full gate. There is no pull request CI workflow.
 
 ## Code Style
