@@ -2,7 +2,7 @@
 
 `ts-template` is a private TypeScript project in this workspace. `package.json` sets `"packageManager": "bun@1.4.5"` and `"private": true`. You run the sample here after `bun install` at the repository root.
 
-The dev dependencies `@graff/rule-validator`, `@stepdown/analyzer`, `@graffhyrum/crap4ts`, and `mutate4ts` use `workspace:*`. Those specifiers resolve inside this workspace. A directory copied out of the workspace still has them. From the repository root, `bun scripts/export-template.ts` copies the committed template into an empty directory and replaces each `workspace:` specifier from a JSON map. It refuses a specifier the map does not name. The export steps are in [Migration notes](../../docs/MIGRATION.md).
+The dev dependencies `@graff/rule-validator`, `@stepdown/analyzer`, `@graffhyrum/crap4ts`, and `mutate4ts` use `workspace:*`. Those specifiers resolve inside this workspace. A directory copied out of the workspace still has them. From the repository root, `bun scripts/export-template.ts` copies the committed template into an empty directory and replaces each `workspace:` specifier from a JSON map. It refuses a specifier the map does not name.
 
 ## Run the sample
 
