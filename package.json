@@ -17,7 +17,7 @@
     "typecheck": "bun check",
     "fmt": "bun fmt --no-script",
     "fmt:check": "bun fmt --no-script --check",
-    "lint": "bun lint",
+    "lint": "bun lint --no-script",
     "lint:boundaries": "depcruise src/packages",
     "lint:fix": "bun lint --no-script --fix",
     "stepdown": "stepdown-rule \"src/**/*.ts\" \"scripts/**/*.ts\" \"config.ts\"",

@@ -40,7 +40,7 @@ bun run vet --quiet
 | crap4ts            | `bun run crap4ts`               |
 | mutate4ts          | `bun run mutate4ts`             |
 
-`bun audit` needs network access. `bun run fmt` writes formatting. `bun run lint:fix` writes lint fixes. `fmt:check` is `bun fmt --no-script --check`. `typecheck` is `bun check`. `lint` is `bun lint`. Its `.oxlintrc.json` extends the local rule pack and sets `typeAware` and `denyWarnings` in `options`, so the custom rules run with the native oxlint rules. `test:coverage` is `scripts/coverage-threshold.ts`, which requires 100% function coverage and 100% line coverage for the files it gates.
+`bun audit` needs network access. `bun run fmt` writes formatting. `bun run lint:fix` writes lint fixes. `fmt:check` is `bun fmt --no-script --check`. `typecheck` is `bun check`. `lint` is `bun lint --no-script`. Its `.oxlintrc.json` extends the local rule pack and sets `typeAware` and `denyWarnings` in `options`, so the custom rules run with the native oxlint rules. `test:coverage` is `scripts/coverage-threshold.ts`, which requires 100% function coverage and 100% line coverage for the files it gates.
 
 The version of each workspace package is the `version` field in that package.
 
@@ -56,7 +56,7 @@ The version of each workspace package is the `version` field in that package.
 | `bun run test`          | `bun test`                                            |
 | `bun run test:coverage` | `bun scripts/coverage-threshold.ts`                   |
 | `bun run typecheck`     | `bun check`                                           |
-| `bun run lint`          | `bun lint`                                            |
+| `bun run lint`          | `bun lint --no-script`                                |
 | `bun run fmt`           | `bun fmt --no-script`                                 |
 | `bun run vet`           | `bun scripts/vet.ts`                                  |
 
