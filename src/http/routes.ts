@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import type { Store, StoreError } from "./store.ts";
+import type { Store, StoreError } from "../domain/store.ts";
 
 type ApiError = StoreError | { readonly _tag: "InvalidJson" };
 

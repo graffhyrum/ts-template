@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { startServer } from "./index.ts";
-import { createStore } from "./store.ts";
+import { createStore } from "./domain/store.ts";
 
 test("startServer responds on /api/tenants", async () => {
   const server = startServer(0);
@@ -58,6 +58,32 @@ test("startServer accepts an injected store", async () => {
     void serverA.stop(true);
     void serverB.stop(true);
   }
+});
+
+test("startServer serves the Multi-tenant Todo page at /", async () => {
+  const server = startServer(0);
+  try {
+    const res = await fetch(`http://localhost:${server.port}/`);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain("<title>Multi-tenant Todo</title>");
+    expect(html).toContain("<h1>Multi-tenant Todo</h1>");
+    expect(html).toContain('id="tenant"');
+    expect(html).toContain('id="todos"');
+    expect(html).toContain('type="module"');
+  } finally {
+    void server.stop(true);
+  }
+});
+
+test("package.json keeps documented app entrypoints on src/index.ts", async () => {
+  const pkg = await Bun.file("package.json").json();
+  expect(pkg.module).toBe("src/index.ts");
+  expect(pkg.scripts.start).toBe("bun src/index.ts");
+  expect(pkg.scripts.dev).toBe("bun --watch src/index.ts");
+  expect(pkg.scripts.build).toBe(
+    "bun build src/index.ts --target bun --outdir ./dist",
+  );
 });
 
 test("the entry point starts the server", async () => {

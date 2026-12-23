@@ -26,8 +26,8 @@
     "vet": "bun scripts/vet.ts",
     "version-packages": "changeset version",
     "release": "changeset publish",
-    "mutate4ts": "mutate4ts src/store.ts",
-    "mutate4ts:scan": "mutate4ts --scan src/store.ts"
+    "mutate4ts": "mutate4ts src/domain/store.ts",
+    "mutate4ts:scan": "mutate4ts --scan src/domain/store.ts"
   },
   "dependencies": {
     "@arkenv/core": "^1.0.0-rc.4",

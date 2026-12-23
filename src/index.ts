@@ -1,7 +1,7 @@
 import indexHtml from "./index.html";
-import { createStore } from "./store.ts";
+import { createStore } from "./domain/store.ts";
 import { CONFIG } from "../config.ts";
-import { createApiHandler } from "./routes.ts";
+import { createApiHandler } from "./http/routes.ts";
 
 // prettier-ignore
 if (import.meta.main) console.log(`Todo app listening on http://localhost:${startServer().port}`);
