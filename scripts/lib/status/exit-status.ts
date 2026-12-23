@@ -1,4 +1,4 @@
-import type { StepOutcome } from "./step-result.ts";
+import type { StepOutcome } from "../gate/step-result.ts";
 
 export type InterruptSignal = "SIGINT" | "SIGTERM";
 
