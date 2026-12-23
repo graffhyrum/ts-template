@@ -26,7 +26,7 @@ bun run vet --quiet
 `scripts/vet.ts` parallelizes independent checks and shows live step progress with elapsed time (in-place TTY updates, or append-only lines in non-TTY/CI environments). Pass `--quiet` or `-q` to preserve quiet mode (silent on pass, captured output on failure).
 
 - **Concurrent phase**: `fmt`, `audit`, `typecheck`, `lint`, `stepdown`, and `test` run in parallel; `coverage-threshold` and `crap4ts` run in parallel as soon as `test` finishes.
-- **Exclusive phase**: `mutate4ts` runs alone after all concurrent checks pass so in-place mutations to `src/store.ts` cannot race with other tools.
+- **Exclusive phase**: `mutate4ts` runs alone after all concurrent checks pass so in-place mutations to `src/domain/store.ts` cannot race with other tools.
 
 | Step               | Script                          |
 | ------------------ | ------------------------------- |

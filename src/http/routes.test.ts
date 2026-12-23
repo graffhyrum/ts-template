@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { createStore } from "./store.ts";
+import { createStore } from "../domain/store.ts";
 import { createApiHandler } from "./routes.ts";
 
 function handler() {

@@ -1,6 +1,21 @@
 import { expect, test } from "bun:test";
 import { createBrowserView } from "./client-browser.ts";
 
+test("browser view leaves missing elements unchanged", () => {
+  const view = createBrowserView({
+    tenantSelect: null,
+    newTenantInput: null,
+    newTodoInput: null,
+    todosContainer: null,
+  });
+
+  view.setTenants([{ id: "tenant-1", name: "Acme" }]);
+  view.setSelectedTenant("tenant-1");
+  view.setTodos([]);
+  view.clearNewTenantInput();
+  view.clearNewTodoInput();
+});
+
 test("browser view renders escaped tenant and todo data", () => {
   const tenantSelect = { innerHTML: "", value: "" };
   const newTenantInput = { value: "Acme" };

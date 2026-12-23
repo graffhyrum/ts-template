@@ -8,8 +8,8 @@ import {
   type TodoClient,
   type Transport,
 } from "./client.ts";
-import { createApiHandler } from "./routes.ts";
-import { createStore } from "./store.ts";
+import { createApiHandler } from "../http/routes.ts";
+import { createStore } from "../domain/store.ts";
 
 type FakeView = ClientView & {
   tenants: readonly Tenant[];
