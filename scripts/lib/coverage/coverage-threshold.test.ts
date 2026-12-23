@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { evaluateCoverage } from "./coverage-gate.ts";
+import { checkCoverageThreshold, evaluateCoverage } from "./coverage-gate.ts";
 
 test("passes when all gated sources have full LCOV coverage", () => {
   const lcov = [
@@ -68,6 +68,14 @@ test("fails when line coverage is below threshold", () => {
   expect(failures).toEqual([
     "src/index.ts: 100.0% functions (threshold 100%), 75.0% lines (threshold 100%)",
   ]);
+});
+
+test("checkCoverageThreshold returns cancelled when signal is already aborted", async () => {
+  const controller = new AbortController();
+  controller.abort();
+
+  const outcome = await checkCoverageThreshold(controller.signal);
+  expect(outcome).toEqual({ kind: "cancelled", stdout: "", stderr: "" });
 });
 
 test("fails when no eligible source files exist", () => {

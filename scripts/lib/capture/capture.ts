@@ -3,8 +3,8 @@ import {
   EXIT_CODES,
   signalExitCode,
   type InterruptSignal,
-} from "./exit-status.ts";
-import type { StepOutcome } from "./step-result.ts";
+} from "../status/exit-status.ts";
+import type { StepOutcome } from "../gate/step-result.ts";
 import { startStreamCapture } from "./stream-capture.ts";
 
 export type CaptureOptions = {

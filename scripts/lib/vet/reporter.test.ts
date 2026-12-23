@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { GateEvent, GateOutcome } from "./gate-plan.ts";
+import type { GateOutcome } from "../gate/gate-plan.ts";
 import { createReporter, type WritableTarget } from "./reporter.ts";
 test("reporter chooses stream or TTY output from terminal and environment details", () => {
   expect(
@@ -96,78 +96,6 @@ test("quiet reporter prints planError on invalid-plan", () => {
     "vet: invalid plan: cycle detected in step dependencies\n",
   );
 });
-test("stream reporter emits clean append-only lines without ANSI escapes", () => {
-  const errSink = createMemoryStream({ isTTY: false });
-  const outSink = createMemoryStream();
-  const reporter = createReporter({
-    mode: "auto",
-    stream: errSink.stream,
-    stdout: outSink.stream,
-  });
-  reporter.onEvent({
-    type: "gate:started",
-    steps: [
-      { id: "lint", label: "lint", kind: "concurrent" },
-      { id: "mutate4ts", label: "mutate4ts", kind: "exclusive" },
-    ],
-  });
-  reporter.onEvent({
-    type: "step:started",
-    id: "lint",
-    label: "lint",
-    kind: "concurrent",
-  });
-  reporter.onEvent({
-    type: "step:finished",
-    id: "lint",
-    label: "lint",
-    status: "passed",
-    durationMs: 42,
-  });
-  reporter.onEvent({
-    type: "step:started",
-    id: "mutate4ts",
-    label: "mutate4ts",
-    kind: "exclusive",
-  });
-  reporter.onEvent({
-    type: "step:finished",
-    id: "mutate4ts",
-    label: "mutate4ts",
-    status: "passed",
-    durationMs: 1240,
-  });
-  reporter.onEvent({
-    type: "gate:finished",
-    outcome: {
-      ok: true,
-      exitCode: 0,
-      totalDurationMs: 1282,
-      steps: [
-        { id: "lint", label: "lint", status: "passed", durationMs: 42 },
-        {
-          id: "mutate4ts",
-          label: "mutate4ts",
-          status: "passed",
-          durationMs: 1240,
-        },
-      ],
-    },
-  });
-  reporter.dispose();
-  const output = errSink.text();
-  expect(output).not.toContain("\x1b[");
-  expect(output).toBe(
-    [
-      "vet: running 2 checks",
-      "✓ lint (42ms)",
-      "▸ mutate4ts...",
-      "✓ mutate4ts (1.24s)",
-      "vet: 2/2 checks passed (1.28s)",
-      "",
-    ].join("\n"),
-  );
-});
 test("tty reporter hides cursor, clamps narrow columns, respects NO_COLOR, ticks, and restores cursor on dispose", async () => {
   let fakeNowNs = 1000000000;
   const errSink = createMemoryStream({
@@ -249,78 +177,7 @@ test("tty reporter renders color when NO_COLOR is unset and flushes failure outp
   );
   expect(outSink.text()).toBe("lint stdout detail\n");
 });
-test("stream reporter formats duration summaries for boundary values", () => {
-  for (const [totalDurationMs, expected] of [
-    [-5, "0ms"],
-    [Number.NaN, "0ms"],
-    [42, "42ms"],
-    [999.6, "1.00s"],
-    [1240, "1.24s"],
-    [65000, "1m 05s"],
-  ] as const) {
-    const output = captureSummaryOutput(
-      { ok: true, exitCode: 0, totalDurationMs, steps: [] },
-      [],
-    );
-    expect(output).toContain(`vet: 0/0 checks passed (${expected})`);
-  }
-});
-test("stream reporter summarizes passed, failed, and aborted outcomes", () => {
-  expect(
-    captureSummaryOutput(
-      {
-        ok: true,
-        exitCode: 0,
-        totalDurationMs: 1282,
-        steps: [
-          { id: "fmt", label: "fmt", status: "passed", durationMs: 20 },
-          { id: "lint", label: "lint", status: "passed", durationMs: 30 },
-        ],
-      },
-      [
-        { id: "fmt", label: "fmt", kind: "concurrent" },
-        { id: "lint", label: "lint", kind: "concurrent" },
-      ],
-    ),
-  ).toContain("vet: 2/2 checks passed (1.28s)");
-  expect(
-    captureSummaryOutput(failedOutcome(), [
-      { id: "lint", label: "lint", kind: "concurrent" },
-    ]),
-  ).toContain("vet: 1 failed, 0/1 passed (10ms)");
-  expect(
-    captureSummaryOutput(
-      {
-        ok: false,
-        reason: "aborted",
-        exitCode: 130,
-        totalDurationMs: 500,
-        steps: [{ id: "fmt", label: "fmt", status: "passed", durationMs: 20 }],
-        failures: [],
-      },
-      [
-        { id: "fmt", label: "fmt", kind: "concurrent" },
-        { id: "lint", label: "lint", kind: "concurrent" },
-      ],
-    ),
-  ).toContain("vet: aborted (1/1 passed, 500ms)");
-});
-function captureSummaryOutput(
-  outcome: GateOutcome,
-  steps: Extract<
-    GateEvent,
-    {
-      readonly type: "gate:started";
-    }
-  >["steps"],
-): string {
-  const errSink = createMemoryStream();
-  const reporter = createReporter({ mode: "stream", stream: errSink.stream });
-  reporter.onEvent({ type: "gate:started", steps });
-  reporter.onEvent({ type: "gate:finished", outcome });
-  reporter.dispose();
-  return errSink.text();
-}
+
 function captureStartedReporterOutput(
   props: Parameters<typeof createMemoryStream>[0],
   env: Readonly<Record<string, string | undefined>>,

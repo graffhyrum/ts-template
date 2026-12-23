@@ -66,7 +66,9 @@ test("gitDirExists accepts a directory or a gitdir file and rejects a missing pa
 });
 
 test("setup-hooks configures hooks with Bun.spawnSync and the hook files invoke bun", async () => {
-  const source = await Bun.file("scripts/setup-hooks.ts").text();
+  const wrapper = await Bun.file("scripts/setup-hooks.ts").text();
+  expect(wrapper).toContain('from "./lib/hooks/setup-hooks.ts"');
+  const source = await Bun.file("scripts/lib/hooks/setup-hooks.ts").text();
   expect(source).toContain('["git", "config", "core.hooksPath", ".githooks"]');
   expect(source).toContain("Bun.spawnSync");
   const preCommit = await Bun.file(".githooks/pre-commit").text();
